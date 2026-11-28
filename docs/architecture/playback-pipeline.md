@@ -20,6 +20,8 @@
 2. UA 命中 `strm.forceProxyUaTokens` → 代理。
 3. 文件名/容器命中 `strm.forceProxyFormats` → 代理。
 4. 默认 302。
+5. 请求未携带 `User-Agent` → 代理：115 签名直链与申请时的 UA 绑定，302 后无法保证取流 UA 一致
+   （CDN 会返回 `403 invalid signature`），这类请求由服务端代理拉流。
 
 代理时：
 

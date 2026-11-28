@@ -139,7 +139,8 @@ func HandleStrm(opts StrmOptions) http.HandlerFunc {
 		}
 
 		settings := opts.currentSettings()
-		userAgent := r.Header.Get("user-agent")
+		rawUserAgent := r.Header.Get("user-agent")
+		userAgent := rawUserAgent
 		if userAgent == "" {
 			userAgent = settings.EffectiveUserAgent()
 		}
@@ -182,6 +183,10 @@ func HandleStrm(opts StrmOptions) http.HandlerFunc {
 		// 规则引擎：三档 finalName — URL file_name(前端最权威) > 115 API 返回的 fileName > CDN URL path
 		finalName := pickOneFileName(fileName, meta.FileName, cdnURL)
 		dr := strm.DecideRoute(r, explicitMode, routeCfg.ForceProxyUaTokens, finalName, routeCfg.ForceProxySeekFormats)
+		// 115 CDN 直链与申请时的 UA 绑定：请求未携带 User-Agent 时，302 之后客户端/Emby
+		// 取流会使用另一个（或空）UA，CDN 直接返回 403 invalid signature（实测）。
+		// 这类请求无法安全 302，改走服务端代理流（固定 UA 拉取后回传）。
+		dr = forceProxyWithoutUserAgent(rawUserAgent, dr)
 		finalDecision := dr.Decision
 		finalReason := dr.Reason
 		var redirectCheckStatus *int
@@ -342,6 +347,21 @@ func applyProxyConcurrencyLimit(
 		return false, nil, fmt.Sprintf("%s -> proxy_bottleneck_timeout fallback_redirect", reason), strm.DecisionRedirect
 	}
 	return true, bn.Leave, "", ""
+}
+
+// forceProxyWithoutUserAgent 把「未携带 User-Agent 的 redirect 决策」改为 proxy。
+//
+// 115 的签名直链与申请时的 UA 绑定（换 UA 会得到 403 invalid signature），
+// 无 UA 请求在 302 之后无法保证取流方使用同一个 UA，因此只能由服务端代理拉流。
+// 已有的 proxy 决策（强制 UA / 原盘格式 / 显式 mode / redirect_check 失败）保持不变。
+func forceProxyWithoutUserAgent(rawUserAgent string, dr strm.DecisionResult) strm.DecisionResult {
+	if rawUserAgent != "" || dr.Decision != strm.DecisionRedirect {
+		return dr
+	}
+	return strm.DecisionResult{
+		Decision: strm.DecisionProxy,
+		Reason:   dr.Reason + " -> no_user_agent_force_proxy",
+	}
 }
 
 // writeStrmHeadResponse 是 HandleStrm 的 HEAD 短路径实现（独立函数以降低 HandleStrm 圈复杂度）。
