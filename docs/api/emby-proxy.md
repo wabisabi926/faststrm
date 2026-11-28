@@ -22,7 +22,9 @@ FastStrm 在独立端口（默认 8097）运行 Emby 反向代理；客户端必
 - `SupportsDirectStream=true`
 - `SupportsTranscoding=false`
 - 删除 `TranscodingUrl`/`TranscodingContainer`/`TranscodingSubProtocol`
-- 生成 `DirectStreamUrl=/videos/{id}/stream?Static=true&MediaSourceId=...`
+- 生成 `DirectStreamUrl=/videos/{id}/stream?Static=true&MediaSourceId=...&api_key=<会话令牌>`
+  - 浏览器 `<video>` 无法附加 `X-Emby-Token` 请求头，令牌必须随 URL 下发；否则媒体流请求会退化为匿名请求，
+    兜底 PlaybackInfo 被 Emby 401，浏览器报 `NoCompatibleStream`。
 
 原盘格式（`iso/bdmv/bdav/dvd/bluray`）走服务端代理；普通格式解析 302 链后直连 CDN。
 

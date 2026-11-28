@@ -752,6 +752,14 @@ func (p *Proxy) forceDirectPlay(data map[string]interface{}, req *http.Request) 
 	}
 	itemID := extractItemID(req.URL.Path)
 
+	// 浏览器（Emby Web 的 htmlvideoplayer）用 <video> 直接拉流，无法附加 X-Emby-Token，
+	// 因此必须把本次 PlaybackInfo 的令牌写进 DirectStreamUrl。Emby 原生响应里的
+	// DirectStreamUrl 本身就带 api_key（即使 AddApiKeyToDirectStreamUrl=false），
+	// 客户端不会自行追加；重写后不带令牌会让媒体流请求退化为匿名请求：
+	// 反代读不到播放缓存、兜底 PlaybackInfo 也会被 Emby 401，最终表现为
+	// 「当前没有兼容的流 / NoCompatibleStream」。
+	// 与外部播放器链接（externalplayers.go 的 buildStreamURLForItem）保持一致。
+
 	for _, s := range sources {
 		ms, ok := s.(map[string]interface{})
 		if !ok {
