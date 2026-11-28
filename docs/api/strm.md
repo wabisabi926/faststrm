@@ -25,6 +25,8 @@ HEAD /api/strm?...            # 探测大小/Headers
 2. UA 命中 `forceProxyUaTokens` → 代理。
 3. 格式命中 `forceProxyFormats` → 代理。
 4. 默认 302；302 前做 CDN HEAD 预检，失败回退代理。
+5. 请求未携带 `User-Agent` → 强制代理。115 签名直链与申请时的 UA 绑定（换 UA 返回
+   `403 invalid signature`），无 UA 时无法保证 302 之后的取流 UA 一致。
 
 原盘代理不降级 302；普通格式并发超限降级 302。
 
