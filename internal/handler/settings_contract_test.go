@@ -362,6 +362,59 @@ func TestSettingsContract_StrmBoolPatchPreservesOmittedFields(t *testing.T) {
 	}
 }
 
+func TestSettingsContract_NoUaProxyToggleRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	settingsStore := store.NewSettingsStore("contract_salt_32b_padding_________", dir)
+
+	// 默认关闭（= 无 UA 强制代理生效）
+	fresh := model.DefaultSettings()
+	if fresh.Strm.DisableNoUaProxy {
+		t.Fatal("默认应为 false（无 UA 请求强制代理默认开启）")
+	}
+	if err := settingsStore.SaveSettings(fresh); err != nil {
+		t.Fatal(err)
+	}
+
+	deps := EmbyDeps{SettingsStore: settingsStore}
+
+	// 显式 true：关闭无 UA 强制代理
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/settings",
+		bytes.NewReader([]byte(`{"strm":{"disableNoUaProxy":true}}`)))
+	req.Header.Set("Content-Type", "application/json")
+	HandleSettingsPOST(deps)(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	stored, err := settingsStore.ReadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stored.Strm.DisableNoUaProxy {
+		t.Fatal("explicit true should be applied")
+	}
+
+	// 只提交无关字段：开关必须保留，不被旧前端重置
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/api/settings",
+		bytes.NewReader([]byte(`{"strm":{"proxyConcurrency":3}}`)))
+	req.Header.Set("Content-Type", "application/json")
+	HandleSettingsPOST(deps)(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("partial POST status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	stored, err = settingsStore.ReadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stored.Strm.DisableNoUaProxy {
+		t.Fatal("omitted disableNoUaProxy should be preserved")
+	}
+	if stored.Strm.ProxyConcurrency != 3 {
+		t.Fatalf("proxyConcurrency=%d, want 3", stored.Strm.ProxyConcurrency)
+	}
+}
+
 func TestSettingsContract_CanClearOptionalStringsAndMinFileSize(t *testing.T) {
 	dir := t.TempDir()
 	settingsStore := store.NewSettingsStore("contract_salt_32b_padding_________", dir)

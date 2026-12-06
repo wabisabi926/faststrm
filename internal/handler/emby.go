@@ -851,6 +851,10 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 				if body.Strm.DisableRangeProxyProvided() {
 					settings.Strm.DisableRangeProxy = body.Strm.DisableRangeProxy
 				}
+				// 无 UA 强制代理同样按「显式提供才覆盖」处理
+				if body.Strm.DisableNoUaProxyProvided() {
+					settings.Strm.DisableNoUaProxy = body.Strm.DisableNoUaProxy
+				}
 				if v := body.Strm.ProxyChunkSizeMB; v >= 1 && v <= 64 {
 					settings.Strm.ProxyChunkSizeMB = v
 				}

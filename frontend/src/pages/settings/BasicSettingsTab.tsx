@@ -423,6 +423,24 @@ export function BasicSettingsTab(props: BasicSettingsTabProps) {
                   单账号代理上限按播放请求计数；分片并发会额外占用 CDN 连接。115 有风控，建议 2；带宽充足且稳定可试 3。
                 </p>
               </div>
+              <div className="space-y-3 rounded-md border p-3">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="disableNoUaProxy"
+                    checked={!(data.strm?.disableNoUaProxy ?? false)}
+                    onCheckedChange={(checked) =>
+                      setData({ ...data, strm: { ...data.strm, disableNoUaProxy: checked !== true } })
+                    }
+                  />
+                  <Label htmlFor="disableNoUaProxy" className="cursor-pointer">
+                    未携带 User-Agent 的请求强制走代理
+                  </Label>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  115 直链与申请时的 UA 绑定，无 UA 请求 302 后会被 CDN 拒绝（403），因此默认改由服务端代理拉流。
+                  上行带宽紧张时可关闭，退回 302。
+                </p>
+              </div>
             </div>
           </div>
         </details>

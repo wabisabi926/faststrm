@@ -59,6 +59,8 @@ export type Settings = {
     disableRangeProxy?: boolean;
     proxyChunkSizeMB?: number;
     proxyConcurrency?: number;
+    // 关闭「无 User-Agent 请求强制走服务端代理」（默认开启）
+    disableNoUaProxy?: boolean;
   };
   // 115 API 限流（保存后即时重建令牌桶）
   rateLimit?: {

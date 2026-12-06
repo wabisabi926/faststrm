@@ -278,6 +278,7 @@ export default function SettingsPage({ section }: { section?: "general" | "monit
       ["disableRangeProxy", data.strm?.disableRangeProxy, initialData.strm?.disableRangeProxy],
       ["proxyChunkSizeMB", data.strm?.proxyChunkSizeMB, initialData.strm?.proxyChunkSizeMB],
       ["proxyConcurrency", data.strm?.proxyConcurrency, initialData.strm?.proxyConcurrency],
+      ["disableNoUaProxy", data.strm?.disableNoUaProxy, initialData.strm?.disableNoUaProxy],
     ];
     for (const [key, current, initial] of strmPairs) {
       if (!same(current, initial)) strmPatch[key] = current;
