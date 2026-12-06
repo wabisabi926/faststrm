@@ -186,7 +186,11 @@ func HandleStrm(opts StrmOptions) http.HandlerFunc {
 		// 115 CDN 直链与申请时的 UA 绑定：请求未携带 User-Agent 时，302 之后客户端/Emby
 		// 取流会使用另一个（或空）UA，CDN 直接返回 403 invalid signature（实测）。
 		// 这类请求无法安全 302，改走服务端代理流（固定 UA 拉取后回传）。
-		dr = forceProxyWithoutUserAgent(rawUserAgent, dr)
+		// 该行为默认开启，可由 strm.disableNoUaProxy 关闭（大码率场景不让上行带宽被吃掉）。
+		noUaForceProxy := false
+		if !settings.Strm.DisableNoUaProxy {
+			dr, noUaForceProxy = forceProxyWithoutUserAgent(rawUserAgent, dr)
+		}
 		finalDecision := dr.Decision
 		finalReason := dr.Reason
 		var redirectCheckStatus *int
@@ -203,12 +207,15 @@ func HandleStrm(opts StrmOptions) http.HandlerFunc {
 
 		// 原盘/seek 格式标记：既用于并发超限时「不降级 302」，也用于诊断日志
 		isSeek := strm.IsSeekFormatName(finalName, routeCfg.ForceProxySeekFormats)
+		// 不可降级代理：原盘/seek 格式与「无 UA 强制代理」都不能退回 302
+		// （后者 302 后 CDN 必然 403 invalid signature），并发满时排队等槽位。
+		unDegradable := isSeek || noUaForceProxy
 
 		// Proxy 并发数限制 + Bottleneck 拿槽位（集中在子函数里处理，降低 HandleStrm 圈复杂度）
 		if finalDecision == strm.DecisionProxy {
 			applyProxyConcurrency, leaveBn, reason, decision := applyProxyConcurrencyLimit(
 				r.Context(), accountName, finalDecision, finalReason,
-				routeCfg.AccountProxyConcurrencyLimit, isSeek)
+				routeCfg.AccountProxyConcurrencyLimit, unDegradable)
 			if !applyProxyConcurrency {
 				finalDecision = decision
 				finalReason = reason
@@ -308,7 +315,7 @@ func applyProxyConcurrencyLimit(
 	decision strm.RouteDecision,
 	reason string,
 	concurrencyLimit int,
-	isSeekFormat bool,
+	unDegradable bool,
 ) (applyProxyConcurrency bool, leaveBn func(), outReason string, outDecision strm.RouteDecision) {
 	// 普通流与原盘流必须使用同一个 bottleneck limit。
 	// 之前普通流传 concurrencyLimit、原盘传 concurrencyLimit+2，而 Registry 按
@@ -319,13 +326,13 @@ func applyProxyConcurrencyLimit(
 		proxyLimit = 1
 	}
 
-	if isSeekFormat {
-		// 原盘/seek 格式降级 302 后 CDN 常因 UA/签名拒绝 Range，必然播放失败。
+	if unDegradable {
+		// 原盘/seek 与「无 UA 强制代理」降级 302 后 CDN 常因 UA/签名拒绝，必然播放失败。
 		// 统一用 Bottleneck 排队（含少量软超限），不再存在“检查后直接放行”的无界分支。
 		bn := rate.GetRegistry().GetBottleneck(accountName, rate.TypeProxy, proxyLimit)
 		if enterErr := bn.Enter(rCtx); enterErr != nil {
-			logger.S().Warnf("[STRM] account=%s seek proxy queue canceled: %v", accountName, enterErr)
-			return false, nil, "seek_proxy_queue_canceled", strm.DecisionProxy
+			logger.S().Warnf("[STRM] account=%s non-degradable proxy queue canceled: %v", accountName, enterErr)
+			return false, nil, "proxy_queue_canceled", strm.DecisionProxy
 		}
 		return true, bn.Leave, "", ""
 	}
@@ -354,14 +361,15 @@ func applyProxyConcurrencyLimit(
 // 115 的签名直链与申请时的 UA 绑定（换 UA 会得到 403 invalid signature），
 // 无 UA 请求在 302 之后无法保证取流方使用同一个 UA，因此只能由服务端代理拉流。
 // 已有的 proxy 决策（强制 UA / 原盘格式 / 显式 mode / redirect_check 失败）保持不变。
-func forceProxyWithoutUserAgent(rawUserAgent string, dr strm.DecisionResult) strm.DecisionResult {
+// 第二个返回值表示本次是否由「无 UA」触发改写：命中时该请求不可降级回 302。
+func forceProxyWithoutUserAgent(rawUserAgent string, dr strm.DecisionResult) (strm.DecisionResult, bool) {
 	if rawUserAgent != "" || dr.Decision != strm.DecisionRedirect {
-		return dr
+		return dr, false
 	}
 	return strm.DecisionResult{
 		Decision: strm.DecisionProxy,
 		Reason:   dr.Reason + " -> no_user_agent_force_proxy",
-	}
+	}, true
 }
 
 // writeStrmHeadResponse 是 HandleStrm 的 HEAD 短路径实现（独立函数以降低 HandleStrm 圈复杂度）。

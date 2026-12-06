@@ -27,8 +27,10 @@ HEAD /api/strm?...            # 探测大小/Headers
 4. 默认 302；302 前做 CDN HEAD 预检，失败回退代理。
 5. 请求未携带 `User-Agent` → 强制代理。115 签名直链与申请时的 UA 绑定（换 UA 返回
    `403 invalid signature`），无 UA 时无法保证 302 之后的取流 UA 一致。
+   可用 `strm.disableNoUaProxy=true` 关闭（关闭后退回默认 302）。
 
-原盘代理不降级 302；普通格式并发超限降级 302。
+不可降级代理：原盘格式、以及第 5 条的「无 UA 强制代理」在并发满时排队等槽位，不回退 302
+（回退后 CDN 必然 403）。其余普通格式并发超限仍降级 302。
 
 ## 响应
 
@@ -39,7 +41,7 @@ HEAD /api/strm?...            # 探测大小/Headers
 
 ## 诊断
 
-`GET /api/strm/diagnose?account=&pickcode=&file_name=&ua=`（JWT）复现决策并探测 CDN 头，不返回 CDN URL/Cookie。返回 `decision`、`reason`、`seekFormat`、`rangeProxy`、`proxyInUse`、`proxyLimit`。
+`GET /api/strm/diagnose?account=&pickcode=&file_name=&ua=`（JWT）复现决策并探测 CDN 头，不返回 CDN URL/Cookie。返回 `decision`、`reason`、`seekFormat`、`noUaForceProxy`、`rangeProxy`、`proxyInUse`、`proxyLimit`。`ua` 留空即模拟「无 UA 请求」，可用来确认是否命中强制代理。
 
 ## 安全
 

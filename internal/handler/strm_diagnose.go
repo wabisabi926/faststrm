@@ -43,7 +43,8 @@ func HandleStrmDiagnose(opts StrmOptions) http.HandlerFunc {
 		}
 
 		settings := opts.currentSettings()
-		ua := strings.TrimSpace(q.Get("ua"))
+		rawUA := strings.TrimSpace(q.Get("ua"))
+		ua := rawUA
 		if ua == "" {
 			ua = settings.EffectiveUserAgent()
 		}
@@ -67,6 +68,12 @@ func HandleStrmDiagnose(opts StrmOptions) http.HandlerFunc {
 		probeReq := r.Clone(r.Context())
 		probeReq.Header.Set("User-Agent", ua)
 		decision := strm.DecideRoute(probeReq, explicitMode, routeCfg.ForceProxyUaTokens, finalName, routeCfg.ForceProxySeekFormats)
+
+		// 与 HandleStrm 保持一致：诊断结果必须能解释「无 UA 请求为什么走代理」
+		noUaForceProxy := false
+		if !settings.Strm.DisableNoUaProxy {
+			decision, noUaForceProxy = forceProxyWithoutUserAgent(rawUA, decision)
+		}
 
 		finalDecision := decision.Decision
 		finalReason := decision.Reason
@@ -107,11 +114,12 @@ func HandleStrmDiagnose(opts StrmOptions) http.HandlerFunc {
 			"redirectCheck":  redirectCheck,
 			"cdn":            cdn,
 			// 新增：格式与限流上下文
-			"seekFormat": seekFormat,
-			"rangeProxy": rangeProxy,
-			"proxyInUse": proxyCountNow(accountName),
-			"proxyLimit": routeCfg.AccountProxyConcurrencyLimit,
-			"forceProxy": routeCfg.ForceProxyUaTokens,
+			"seekFormat":     seekFormat,
+			"noUaForceProxy": noUaForceProxy,
+			"rangeProxy":     rangeProxy,
+			"proxyInUse":     proxyCountNow(accountName),
+			"proxyLimit":     routeCfg.AccountProxyConcurrencyLimit,
+			"forceProxy":     routeCfg.ForceProxyUaTokens,
 		})
 	}
 }

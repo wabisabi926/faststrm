@@ -22,11 +22,13 @@
 4. 默认 302。
 5. 请求未携带 `User-Agent` → 代理：115 签名直链与申请时的 UA 绑定，302 后无法保证取流 UA 一致
    （CDN 会返回 `403 invalid signature`），这类请求由服务端代理拉流。
+   可用 `strm.disableNoUaProxy=true` 关闭该兜底。
 
 代理时：
 
 - 普通格式并发超限 → 降级 302。
-- 原盘格式（默认 `iso/bdmv/bdav/dvd/bluray`）允许少量软超限，超出后排队，不降级 302。
+- 原盘格式（默认 `iso/bdmv/bdav/dvd/bluray`）与第 5 条的「无 UA 强制代理」属于不可降级，
+  并发满时排队等槽位，不降级 302。
 - `/api/strm` 对 302 做 HEAD 预检，预检失败自动回退代理。
 
 ## 直链缓存与刷新
@@ -70,4 +72,4 @@
 | `forceProxyUaTokens` 命中的客户端 | 全部代理 |
 | BDMV 目录 | 生成阶段跳过 |
 
-设置项：`strm.forceProxyFormats`、`strm.forceProxyUaTokens`、`strm.disableRangeProxy`、`strm.proxyChunkSizeMB`、`strm.proxyConcurrency`。
+设置项：`strm.forceProxyFormats`、`strm.forceProxyUaTokens`、`strm.disableRangeProxy`、`strm.proxyChunkSizeMB`、`strm.proxyConcurrency`、`strm.disableNoUaProxy`。

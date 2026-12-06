@@ -246,11 +246,16 @@ type StrmSettings struct {
 	// ProxyConcurrency 单次播放的分片并发数，默认 2。
 	// 每个播放请求占用 1 个代理槽位；分片会额外建立 CDN 连接，不等同于槽位数。
 	ProxyConcurrency int `json:"proxyConcurrency"`
+	// DisableNoUaProxy 关闭「无 User-Agent 请求强制走服务端代理」。
+	// 115 签名直链与申请时的 UA 绑定，无 UA 请求 302 后 CDN 会返回 403，
+	// 默认（零值）强制代理以保证可播放；上行带宽紧张时可关闭，退回 302。
+	DisableNoUaProxy bool `json:"disableNoUaProxy"`
 	// DisableSeekFormatProxy 已废弃：v1.5.4 起「按格式强制代理」由 ForceProxyFormats
 	// 单一控制，列表为空即关闭。字段仅用于读取老配置并迁移。
 	DisableSeekFormatProxy bool `json:"disableSeekFormatProxy,omitempty"`
 
 	disableRangeProxySet bool
+	disableNoUaProxySet  bool
 }
 
 // UnmarshalJSON 记录 bool 开关是否出现在 JSON 中，供 POST 合并时区分
@@ -267,11 +272,15 @@ func (s *StrmSettings) UnmarshalJSON(data []byte) error {
 	}
 	*s = StrmSettings(decoded)
 	_, s.disableRangeProxySet = raw["disableRangeProxy"]
+	_, s.disableNoUaProxySet = raw["disableNoUaProxy"]
 	return nil
 }
 
 // DisableRangeProxyProvided 表示请求是否显式提供了 disableRangeProxy。
 func (s *StrmSettings) DisableRangeProxyProvided() bool { return s != nil && s.disableRangeProxySet }
+
+// DisableNoUaProxyProvided 表示请求是否显式提供了 disableNoUaProxy。
+func (s *StrmSettings) DisableNoUaProxyProvided() bool { return s != nil && s.disableNoUaProxySet }
 
 // DefaultForceProxyFormats 默认强制代理格式（容器名 / 扩展名，均按小写匹配）。
 //
