@@ -14,7 +14,20 @@ const fs = require('fs');
 const path = require('path');
 
 const ROUTES_GO = path.resolve(__dirname, '../internal/server/routes.go');
+const MAIN_GO = path.resolve(__dirname, '../cmd/server/main.go');
 const OUTPUT = path.resolve(__dirname, '../internal/server/swagger.json');
+
+// 版本以 cmd/server/main.go 的 version 为唯一来源，避免 swagger 版本漂移
+function readVersion() {
+  const src = fs.readFileSync(MAIN_GO, 'utf8');
+  const match = src.match(/^\s*version\s*=\s*"(v[^"]+)"/m);
+  if (!match) {
+    throw new Error('无法从 cmd/server/main.go 解析 version');
+  }
+  return match[1];
+}
+
+const VERSION = readVersion();
 
 const content = fs.readFileSync(ROUTES_GO, 'utf8');
 
@@ -86,7 +99,7 @@ const swagger = {
   openapi: '3.0.3',
   info: {
     title: 'faststrm API',
-    version: 'v1.5.7',
+    version: VERSION,
     description: 'faststrm 后端 REST API 文档\n\n基于 go-zero rest 框架，JWT Bearer Token 认证。\nSwagger UI: /api/docs/ui'
   },
   servers: [{ url: 'http://localhost:8090', description: '默认端口' }],
