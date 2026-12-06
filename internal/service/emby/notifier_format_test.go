@@ -383,3 +383,52 @@ func TestBuildImageURLCaseSensitive_NoMaxWidth(t *testing.T) {
 		t.Errorf("入库通知海报 URL 不应含 maxWidth（对齐 QMS），实际 %q", got2)
 	}
 }
+
+// TestFormatPlaybackNotification_OverviewBlankLine 验证播放/暂停/停止通知中
+// 「播放进度」与「简介」之间空一行，且不会出现连续多行空白
+func TestFormatPlaybackNotification_OverviewBlankLine(t *testing.T) {
+	item := &ItemDetail{
+		Name:              "49日·祭",
+		Type:              "Episode",
+		SeriesName:        "49日·祭",
+		ParentIndexNumber: 1,
+		IndexNumber:       9,
+		RunTimeTicks:      27080000000,
+		Overview:          "日军开始他们惨无人道的侵略。",
+	}
+	user := &UserInfo{Name: "wabisabi926"}
+
+	for _, event := range []string{"playback.start", "playback.pause", "playback.stop"} {
+		out := FormatPlaybackNotification(event, item, user, "Coreelec", "Emby for Kodi Next Gen", 7400000000, true, true)
+
+		if !strings.Contains(out, "\n\n📝 简介：日军开始") {
+			t.Errorf("%s: 播放进度与简介之间应有空行，实际 %s", event, out)
+		}
+		if strings.Contains(out, "\n\n\n") {
+			t.Errorf("%s: 不应出现连续空行，实际 %s", event, out)
+		}
+		if strings.Count(out, "📝 简介：") != 1 {
+			t.Errorf("%s: 简介应只出现一次，实际 %s", event, out)
+		}
+	}
+}
+
+// TestFormatPlaybackNotification_OverviewBlankLineWithoutProgress 验证关闭播放进度时
+// 简介仍与上方内容空一行
+func TestFormatPlaybackNotification_OverviewBlankLineWithoutProgress(t *testing.T) {
+	item := &ItemDetail{
+		Name:         "电影X",
+		Type:         "Movie",
+		RunTimeTicks: 600000000,
+		Overview:     "剧情简介内容",
+	}
+	user := &UserInfo{Name: "u"}
+	out := FormatPlaybackNotification("playback.stop", item, user, "iPhone", "Emby iOS", 0, false, true)
+
+	if !strings.Contains(out, "\n\n📝 简介：剧情简介内容") {
+		t.Errorf("关闭播放进度时简介前也应有空行，实际 %s", out)
+	}
+	if strings.Contains(out, "\n\n\n") {
+		t.Errorf("不应出现连续空行，实际 %s", out)
+	}
+}

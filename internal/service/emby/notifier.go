@@ -965,12 +965,16 @@ func FormatPlaybackNotification(event string, item *ItemDetail, user *UserInfo, 
 		fmt.Fprintf(&sb, "⏱️ 时长：%s\n", FormatTicksToTime(item.RunTimeTicks))
 	}
 
-	// 剧情简介（对齐 QMS：showOverview 开启时请求详情，超 100 字截断补 …，紧跟进度行无空行）
+	// 剧情简介（对齐 QMS：showOverview 开启时请求详情，超 100 字截断补 …）
+	// 简介前空一行，与播放进度/时长分隔，避免进度行与简介粘连
 	if showOverview && item.Overview != "" {
 		overview := item.Overview
 		runes := []rune(overview)
 		if len(runes) > 100 {
 			overview = string(runes[:100]) + "…"
+		}
+		if sb.Len() > 0 {
+			sb.WriteString("\n")
 		}
 		fmt.Fprintf(&sb, "📝 简介：%s", overview)
 	}
