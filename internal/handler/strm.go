@@ -187,10 +187,7 @@ func HandleStrm(opts StrmOptions) http.HandlerFunc {
 		// 取流会使用另一个（或空）UA，CDN 直接返回 403 invalid signature（实测）。
 		// 这类请求无法安全 302，改走服务端代理流（固定 UA 拉取后回传）。
 		// 该行为默认开启，可由 strm.disableNoUaProxy 关闭（大码率场景不让上行带宽被吃掉）。
-		noUaForceProxy := false
-		if !settings.Strm.DisableNoUaProxy {
-			dr, noUaForceProxy = forceProxyWithoutUserAgent(rawUserAgent, dr)
-		}
+		dr, noUaForceProxy := resolveNoUaForceProxy(settings, rawUserAgent, dr)
 		finalDecision := dr.Decision
 		finalReason := dr.Reason
 		var redirectCheckStatus *int
@@ -209,7 +206,7 @@ func HandleStrm(opts StrmOptions) http.HandlerFunc {
 		isSeek := strm.IsSeekFormatName(finalName, routeCfg.ForceProxySeekFormats)
 		// 不可降级代理：原盘/seek 格式与「无 UA 强制代理」都不能退回 302
 		// （后者 302 后 CDN 必然 403 invalid signature），并发满时排队等槽位。
-		unDegradable := isSeek || noUaForceProxy
+		unDegradable := nonDegradableProxy(isSeek, noUaForceProxy)
 
 		// Proxy 并发数限制 + Bottleneck 拿槽位（集中在子函数里处理，降低 HandleStrm 圈复杂度）
 		if finalDecision == strm.DecisionProxy {
@@ -355,6 +352,22 @@ func applyProxyConcurrencyLimit(
 	}
 	return true, bn.Leave, "", ""
 }
+
+// resolveNoUaForceProxy 按设置决定是否执行「无 UA 强制代理」改写。
+//
+// 抽出成独立函数是为了让 HandleStrm 的分支数与装配逻辑分离（cyclop 约束），
+// 行为与直接调用 forceProxyWithoutUserAgent 完全一致：
+// 开关关闭时原样返回决策，否则无 UA 请求会被改写为代理。
+func resolveNoUaForceProxy(settings *model.Settings, rawUserAgent string, dr strm.DecisionResult) (strm.DecisionResult, bool) {
+	if settings.Strm.DisableNoUaProxy {
+		return dr, false
+	}
+	return forceProxyWithoutUserAgent(rawUserAgent, dr)
+}
+
+// nonDegradableProxy 判断一次代理请求是否不允许降级回 302：
+// 原盘/seek 格式，或由「无 UA」触发的强制代理（降级后必被 CDN 403）。
+func nonDegradableProxy(isSeek, forcedByNoUA bool) bool { return isSeek || forcedByNoUA }
 
 // forceProxyWithoutUserAgent 把「未携带 User-Agent 的 redirect 决策」改为 proxy。
 //
