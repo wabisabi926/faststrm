@@ -2309,3 +2309,205 @@ func TestRedactURLForLog(t *testing.T) {
 		t.Fatal("invalid URL should be redacted")
 	}
 }
+
+// TestForceDirectPlay_ApiKeyInjection 覆盖 issue #3 的 DirectlyStreamUrl 令牌注入：
+// 浏览器 <video> 不能带 X-Emby-Token 头，媒体 URL 必须自带 api_key。
+func TestForceDirectPlay_ApiKeyInjection(t *testing.T) {
+	cases := []struct {
+		name        string
+		target      string
+		headerToken string
+		authHeader  string
+		sourceID    string
+		mediaType   string
+		origURL     string
+		want        string
+	}{
+		{
+			name:        "X-Emby-Token header",
+			target:      "/Items/123/PlaybackInfo",
+			headerToken: "tok+en",
+			sourceID:    "src1",
+			mediaType:   "Video",
+			want:        "/videos/123/stream?Static=true&MediaSourceId=src1&api_key=tok%2Ben",
+		},
+		{
+			name:      "api_key query",
+			target:    "/Items/123/PlaybackInfo?api_key=tok%2Ben",
+			sourceID:  "src1",
+			mediaType: "Video",
+			want:      "/videos/123/stream?Static=true&MediaSourceId=src1&api_key=tok%2Ben",
+		},
+		{
+			name:       "Authorization MediaBrowser Token",
+			target:     "/Items/123/PlaybackInfo",
+			authHeader: `MediaBrowser Token="tok+en"`,
+			sourceID:   "src1",
+			mediaType:  "Video",
+			want:       "/videos/123/stream?Static=true&MediaSourceId=src1&api_key=tok%2Ben",
+		},
+		{
+			name:        "request token wins over original URL",
+			target:      "/Items/123/PlaybackInfo",
+			headerToken: "req-token",
+			sourceID:    "src1",
+			mediaType:   "Video",
+			origURL:     "/videos/123/stream?api_key=orig-token",
+			want:        "/videos/123/stream?Static=true&MediaSourceId=src1&api_key=req-token",
+		},
+		{
+			name:      "fallback original api_key without leaking host",
+			target:    "/Items/123/PlaybackInfo",
+			sourceID:  "src1",
+			mediaType: "Video",
+			origURL:   "http://emby.internal:8096/videos/123/stream?Static=true&MediaSourceId=src1&api_key=orig%2Btoken",
+			want:      "/videos/123/stream?Static=true&MediaSourceId=src1&api_key=orig%2Btoken",
+		},
+		{
+			name:      "fallback original X-Emby-Token",
+			target:    "/Items/123/PlaybackInfo",
+			sourceID:  "src1",
+			mediaType: "Video",
+			origURL:   "/videos/123/stream?X-Emby-Token=orig-token",
+			want:      "/videos/123/stream?Static=true&MediaSourceId=src1&api_key=orig-token",
+		},
+		{
+			name:      "no token must not append empty api_key",
+			target:    "/Items/123/PlaybackInfo",
+			sourceID:  "src1",
+			mediaType: "Video",
+			want:      "/videos/123/stream?Static=true&MediaSourceId=src1",
+		},
+		{
+			name:        "audio path with escaped source id",
+			target:      "/Items/123/PlaybackInfo",
+			headerToken: "tok+en",
+			sourceID:    "src+1",
+			mediaType:   "Audio",
+			want:        "/audio/123/stream?Static=true&MediaSourceId=src%2B1&api_key=tok%2Ben",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, tc.target, nil)
+			if tc.headerToken != "" {
+				req.Header.Set("X-Emby-Token", tc.headerToken)
+			}
+			if tc.authHeader != "" {
+				req.Header.Set("Authorization", tc.authHeader)
+			}
+
+			ms := map[string]interface{}{
+				"Id":   tc.sourceID,
+				"Type": tc.mediaType,
+			}
+			if tc.origURL != "" {
+				ms["DirectStreamUrl"] = tc.origURL
+			}
+			data := map[string]interface{}{"MediaSources": []interface{}{ms}}
+
+			(&Proxy{}).forceDirectPlay(data, req)
+
+			sources := data["MediaSources"].([]interface{})
+			got, _ := sources[0].(map[string]interface{})["DirectStreamUrl"].(string)
+			if got != tc.want {
+				t.Errorf("DirectStreamUrl = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestPlaybackInfo_StrmSource_ApiKeyEndToEnd 复现 issue #3 的真实链路：
+// PlaybackInfo 下发的 DirectStreamUrl 只有 URL 参数凭据，浏览器据此拉流。
+func TestPlaybackInfo_StrmSource_ApiKeyEndToEnd(t *testing.T) {
+	strmSrc := mockStrmSrc(t, "")
+	defer strmSrc.Close()
+	strmURL := strmSrc.URL + "/movie.mkv"
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/Items/", func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/PlaybackInfo") {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		token := r.Header.Get("X-Emby-Token")
+		if token == "" {
+			token = r.URL.Query().Get("X-Emby-Token")
+		}
+		if token != "token-a" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+
+		// 模拟 Emby 原生 PlaybackInfo：DirectStreamUrl 自带 api_key。
+		var data map[string]interface{}
+		if err := json.Unmarshal(buildStrmPlaybackInfoResp(strmURL, "src1"), &data); err != nil {
+			t.Errorf("unmarshal playback info: %v", err)
+			return
+		}
+		ms := data["MediaSources"].([]interface{})[0].(map[string]interface{})
+		ms["DirectStreamUrl"] = "/videos/123/stream?Static=true&MediaSourceId=src1&api_key=token-a"
+		out, _ := json.Marshal(data)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(out)
+	})
+	// DirectStreamUrl 使用小写 /videos/，ServeMux 大小写敏感，这里必须同形。
+	mux.HandleFunc("/videos/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("api_key") != "token-a" && r.Header.Get("X-Emby-Token") != "token-a" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Location", strmURL)
+		w.WriteHeader(http.StatusFound)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	emby := httptest.NewServer(mux)
+	defer emby.Close()
+
+	proxy, err := New(emby.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	piReq := httptest.NewRequest(http.MethodPost, emby.URL+"/Items/123/PlaybackInfo", nil)
+	piReq.Header.Set("X-Emby-Token", "token-a")
+	piRR := httptest.NewRecorder()
+	proxy.Handler().ServeHTTP(piRR, piReq)
+	if piRR.Code != http.StatusOK {
+		t.Fatalf("PlaybackInfo = %d, body=%s", piRR.Code, piRR.Body.String())
+	}
+	if got := piRR.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("STRM PlaybackInfo 应带 Cache-Control: no-store，got %q", got)
+	}
+
+	var pi map[string]interface{}
+	if err := json.Unmarshal(piRR.Body.Bytes(), &pi); err != nil {
+		t.Fatal(err)
+	}
+	directURL, _ := pi["MediaSources"].([]interface{})[0].(map[string]interface{})["DirectStreamUrl"].(string)
+	if !strings.Contains(directURL, "api_key=token-a") {
+		t.Fatalf("DirectStreamUrl 缺少 api_key: %q", directURL)
+	}
+
+	// 浏览器形态：请求不带任何令牌头，认证只靠 URL 里的 api_key。
+	streamReq := httptest.NewRequest(http.MethodGet, emby.URL+directURL, nil)
+	streamRR := httptest.NewRecorder()
+	proxy.Handler().ServeHTTP(streamRR, streamReq)
+	if streamRR.Code != http.StatusFound {
+		t.Fatalf("带 api_key 的媒体请求 = %d, want 302, body=%s", streamRR.Code, streamRR.Body.String())
+	}
+	if got := streamRR.Header().Get("Location"); got != strmURL {
+		t.Errorf("302 Location = %q, want %q", got, strmURL)
+	}
+
+	// 旧行为对照：不带 api_key 时上游应 401，且不能复用 token-a 的缓存。
+	anonReq := httptest.NewRequest(http.MethodGet, emby.URL+"/videos/123/stream?Static=true&MediaSourceId=src1", nil)
+	anonRR := httptest.NewRecorder()
+	proxy.Handler().ServeHTTP(anonRR, anonReq)
+	if anonRR.Code != http.StatusUnauthorized {
+		t.Fatalf("匿名媒体请求 = %d, want 401（不应复用 token-a 缓存），body=%s", anonRR.Code, anonRR.Body.String())
+	}
+}

@@ -707,6 +707,9 @@ func (p *Proxy) modifyPlaybackInfo(resp *http.Response) error {
 	newBody, _ := json.Marshal(data)
 	resp.Body = io.NopCloser(strings.NewReader(string(newBody)))
 	resp.ContentLength = int64(len(newBody))
+	// DirectStreamUrl 现在带本次会话的 api_key，禁止浏览器或中间层缓存
+	// 这份 STRM PlaybackInfo 响应，避免令牌被复用或落盘。
+	resp.Header.Set("Cache-Control", "no-store")
 	resp.Header.Del("Content-Encoding")
 	// 必须同步改写 Content-Length 头：httputil.ReverseProxy 会把上游原始
 	// Content-Length 头原样透传给客户端，若与改写后的 body 长度不一致，
@@ -714,6 +717,31 @@ func (p *Proxy) modifyPlaybackInfo(resp *http.Response) error {
 	// “当前没有兼容的流 / Failed to fetch” 的播放失败弹窗。
 	resp.Header.Set("Content-Length", strconv.Itoa(len(newBody)))
 	return nil
+}
+
+// directStreamAPIKey 取本次 PlaybackInfo 的认证令牌，用于注入浏览器直拉流 URL。
+// 优先取请求侧令牌；请求侧没有时（例如 cookie 登录），回退到 Emby 原始
+// DirectStreamUrl 里的 api_key。只取 query 里的令牌，不复用原始 URL 的
+// host/path，避免把 Emby 内网地址暴露给客户端。
+func directStreamAPIKey(req *http.Request, ms map[string]interface{}) string {
+	if key := extractAPIKey(req); key != "" {
+		return key
+	}
+	orig, _ := ms["DirectStreamUrl"].(string)
+	if orig == "" {
+		return ""
+	}
+	u, err := url.Parse(orig)
+	if err != nil {
+		return ""
+	}
+	q := u.Query()
+	for _, k := range []string{"api_key", "X-Emby-Token", "X-MediaBrowser-Token"} {
+		if key := strings.TrimSpace(q.Get(k)); key != "" {
+			return key
+		}
+	}
+	return ""
 }
 
 // forceDirectPlay 对 PlaybackInfo 响应中的 MediaSources 强制 DirectPlay
@@ -747,11 +775,22 @@ func (p *Proxy) forceDirectPlay(data map[string]interface{}, req *http.Request) 
 
 		sidEncoded := url.QueryEscape(sid)
 		sidEncoded = strings.ReplaceAll(sidEncoded, "+", "%2B")
+
+		// 浏览器 <video> 无法附加 X-Emby-Token 头，媒体流请求只能靠 URL 里的
+		// api_key 完成认证。不带令牌会导致 /videos/{id}/stream 返回 401，
+		// Emby Web 表现为 NoCompatibleStream。空 token 不追加，避免空值
+		// 破坏 cookie 认证。
+		token := directStreamAPIKey(req, ms)
+		tokenQuery := ""
+		if token != "" {
+			tokenQuery = "&api_key=" + url.QueryEscape(token)
+		}
+
 		var streamURL string
 		if mediaType, _ := ms["Type"].(string); strings.EqualFold(mediaType, "Audio") {
-			streamURL = fmt.Sprintf("/audio/%s/stream?Static=true&MediaSourceId=%s", itemID, sidEncoded)
+			streamURL = fmt.Sprintf("/audio/%s/stream?Static=true&MediaSourceId=%s%s", itemID, sidEncoded, tokenQuery)
 		} else {
-			streamURL = fmt.Sprintf("/videos/%s/stream?Static=true&MediaSourceId=%s", itemID, sidEncoded)
+			streamURL = fmt.Sprintf("/videos/%s/stream?Static=true&MediaSourceId=%s%s", itemID, sidEncoded, tokenQuery)
 		}
 		ms["DirectStreamUrl"] = streamURL
 	}
