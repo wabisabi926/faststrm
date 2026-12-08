@@ -3,6 +3,7 @@ package strmutil
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -121,6 +122,125 @@ func TestNormalizeExt(t *testing.T) {
 	for _, c := range cases {
 		if got := NormalizeExt(c.in); got != c.want {
 			t.Fatalf("NormalizeExt(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestRemoveEmptyTreeUpTo_DeletesTreeAndStopsAtNonEmptyParent 自底向上删空子目录与自身，向上遇到非空父目录停止
+func TestRemoveEmptyTreeUpTo_DeletesTreeAndStopsAtNonEmptyParent(t *testing.T) {
+	root := t.TempDir()
+	library := filepath.Join(root, "Library")
+	series := filepath.Join(library, "Series")
+	if err := os.MkdirAll(filepath.Join(series, "Season 01"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(series, "Season 02"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(library, "keep.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := RemoveEmptyTreeUpTo(series, []string{root}); n != 3 {
+		t.Fatalf("应删除 2 个空季目录 + 剧目录，got %d", n)
+	}
+	for _, p := range []string{filepath.Join(series, "Season 01"), filepath.Join(series, "Season 02"), series} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("空目录应已删除: %s", p)
+		}
+	}
+	for _, p := range []string{library, filepath.Join(library, "keep.txt"), root} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("非空父目录/边界不应被删除: %s err=%v", p, err)
+		}
+	}
+}
+
+// TestRemoveEmptyTreeUpTo_ContinuesUpwardWhenParentsEmpty 起点被删后继续向上清理空父目录至边界
+func TestRemoveEmptyTreeUpTo_ContinuesUpwardWhenParentsEmpty(t *testing.T) {
+	root := t.TempDir()
+	series := filepath.Join(root, "Library", "Series")
+	if err := os.MkdirAll(filepath.Join(series, "Season 01"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := RemoveEmptyTreeUpTo(series, []string{root}); n != 3 {
+		t.Fatalf("应删除 Season 01 / Series / Library 三层，got %d", n)
+	}
+	if _, err := os.Stat(filepath.Join(root, "Library")); !os.IsNotExist(err) {
+		t.Fatalf("空父目录 Library 应已删除")
+	}
+	if _, err := os.Stat(root); err != nil {
+		t.Fatalf("边界目录不应被删除: %v", err)
+	}
+}
+
+// TestRemoveEmptyTreeUpTo_KeepsUnmanagedFiles 含未托管文件的目录与父目录必须保留
+func TestRemoveEmptyTreeUpTo_KeepsUnmanagedFiles(t *testing.T) {
+	root := t.TempDir()
+	series := filepath.Join(root, "Series")
+	season := filepath.Join(series, "Season 01")
+	if err := os.MkdirAll(season, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(series, "Season 02"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(season, "poster.jpg"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := RemoveEmptyTreeUpTo(series, []string{root}); n != 1 {
+		t.Fatalf("只应删除空的 Season 02，got %d", n)
+	}
+	for _, p := range []string{series, season, filepath.Join(season, "poster.jpg")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("含未托管文件的目录不应被删除: %s err=%v", p, err)
+		}
+	}
+}
+
+// TestRemoveEmptyTreeUpTo_BoundaryAndNoBoundary 边界目录本身不删；无边界时一律不删
+func TestRemoveEmptyTreeUpTo_BoundaryAndNoBoundary(t *testing.T) {
+	root := t.TempDir()
+	deep := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if n := RemoveEmptyTreeUpTo(root, []string{root}); n != 0 {
+		t.Fatalf("边界目录不应被删除，got %d", n)
+	}
+	if n := RemoveEmptyTreeUpTo(deep, nil); n != 0 {
+		t.Fatalf("无边界不应删除，got %d", n)
+	}
+	if n := RemoveEmptyTreeUpTo(deep, []string{"", "  "}); n != 0 {
+		t.Fatalf("空边界不应删除，got %d", n)
+	}
+	if _, err := os.Stat(deep); err != nil {
+		t.Fatalf("目录应保留: %v", err)
+	}
+}
+
+// TestRemoveEmptyTreeUpTo_SkipsTrashAndSymlink 回收站目录与符号链接目录不参与清理
+func TestRemoveEmptyTreeUpTo_SkipsTrashAndSymlink(t *testing.T) {
+	root := t.TempDir()
+	series := filepath.Join(root, "Series")
+	trash := filepath.Join(series, TrashDirName)
+	if err := os.MkdirAll(trash, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink(root, filepath.Join(series, "linked")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n := RemoveEmptyTreeUpTo(series, []string{root}); n != 0 {
+		t.Fatalf("回收站/符号链接场景不应删除任何目录，got %d", n)
+	}
+	for _, p := range []string{series, trash} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("目录应保留: %s err=%v", p, err)
 		}
 	}
 }
