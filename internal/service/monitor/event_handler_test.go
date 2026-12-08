@@ -928,3 +928,42 @@ func TestHandleCreateEvent_BdmvFolder_SkipsStreamSubtree(t *testing.T) {
 		t.Fatalf("应只生成 movie.strm, got %v", got)
 	}
 }
+
+// TestHandleCreateFolderRecursive_LeadingSlashMapping 验证 Issue #5：
+// 映射配置带前导 '/' 时，递归生成的 STRM 不能落到 <root>/EMBY/媒体库/电视剧/... 嵌套目录。
+func TestHandleCreateFolderRecursive_LeadingSlashMapping(t *testing.T) {
+	localRoot := filepath.Join(t.TempDir(), "电视剧")
+	cloudRoot := "EMBY/媒体库/电视剧"
+	mapping := matchPathMapping(cloudRoot, []model.MonitorPathMapping{
+		{CloudPath: "/EMBY/媒体库/电视剧", LocalPath: localRoot, Account: ""},
+	}, "")
+	if mapping == nil {
+		t.Fatal("mapping 不应为 nil")
+	}
+
+	rt := &cidRoutingRT{fixtures: map[string]string{
+		"200": `{"state":true,"data":[{"n":"Season 01","cid":300,"fc":2}]}`,
+		"300": `{"state":true,"data":[{"n":"1.mp4","fid":11,"pc":"abcdefghij1234567","s":100000,"cid":300}]}`,
+	}}
+	lifeClient := client115.NewLifeClient("test-cookie")
+	lifeClient.FsClient().HTTP = &http.Client{Transport: rt}
+
+	m := &Monitor{settingsFn: func() model.LifeMonitorSettings {
+		return model.LifeMonitorSettings{StrmPrefix: "http://192.168.1.10:8090"}
+	}}
+	n, err := m.handleCreateFolderRecursive(context.Background(), "acc", mapping, lifeClient, "200", cloudRoot, 0)
+	if err != nil {
+		t.Fatalf("handleCreateFolderRecursive: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("创建 STRM 数 = %d, want 1", n)
+	}
+	want := filepath.Join(localRoot, "Season 01", "1.strm")
+	if _, err := os.Stat(want); err != nil {
+		t.Fatalf("期望 STRM 落点 %s 不存在: %v", want, err)
+	}
+	nested := filepath.Join(localRoot, "EMBY")
+	if _, err := os.Stat(nested); !os.IsNotExist(err) {
+		t.Fatalf("不应生成嵌套目录 %s, stat err=%v", nested, err)
+	}
+}

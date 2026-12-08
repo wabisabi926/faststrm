@@ -84,3 +84,47 @@ func TestMatchPathMappingPrefixSingleFile(t *testing.T) {
 		t.Fatalf("strm path = %q, want %q", got, filepath.FromSlash("D:/Strm/电影/叶问.iso.strm"))
 	}
 }
+
+// TestMatchPathMapping_NormalizesCloudPathBackfill 验证回填的 cloudPath 与匹配时一致归一化（Issue #5）。
+func TestMatchPathMapping_NormalizesCloudPathBackfill(t *testing.T) {
+	mappings := []model.MonitorPathMapping{
+		{CloudPath: "/EMBY/媒体库/电视剧", LocalPath: "D:/Strm/电视剧", Account: ""},
+		{CloudPath: "电影//", LocalPath: "D:/Strm/电影", Account: ""},
+	}
+	cases := []struct {
+		cloud string
+		want  string
+	}{
+		{"EMBY/媒体库/电视剧", "EMBY/媒体库/电视剧"},
+		{"EMBY/媒体库/电视剧/Season 01/1.mp4", "EMBY/媒体库/电视剧"},
+		{"/电影/叶问.iso", "电影"},
+	}
+	for _, c := range cases {
+		m := matchPathMapping(c.cloud, mappings, "")
+		if m == nil {
+			t.Fatalf("matchPathMapping(%q) = nil", c.cloud)
+		}
+		if m.cloudPath != c.want {
+			t.Fatalf("matchPathMapping(%q).cloudPath = %q, want %q", c.cloud, m.cloudPath, c.want)
+		}
+	}
+}
+
+func TestCloudRelativePath(t *testing.T) {
+	cases := []struct {
+		entry  string
+		prefix string
+		want   string
+	}{
+		{"EMBY/媒体库/电视剧/Season 01/1.mp4", "/EMBY/媒体库/电视剧", "Season 01/1.mp4"},
+		{"电影/叶问.iso", "电影", "叶问.iso"},
+		{"EMBY/媒体库/电视剧", "EMBY/媒体库/电视剧", ""},
+		{"无关/路径.mkv", "电影", "无关/路径.mkv"},
+		{"电影/叶问.iso", "", "电影/叶问.iso"},
+	}
+	for _, c := range cases {
+		if got := cloudRelativePath(c.entry, c.prefix); got != c.want {
+			t.Fatalf("cloudRelativePath(%q, %q) = %q, want %q", c.entry, c.prefix, got, c.want)
+		}
+	}
+}

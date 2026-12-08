@@ -6,9 +6,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wabisabi926/faststrm/internal/model"
+	"github.com/wabisabi926/faststrm/internal/service/client115"
 )
 
 func newMetadataTestMonitor(downloadExts, strmExts []string) *Monitor {
@@ -95,5 +98,48 @@ func TestDownloadMetadataFile_ValidatesLength(t *testing.T) {
 	backup, err := os.ReadFile(localPath + ".bak")
 	if err != nil || string(backup) != "user-edit" {
 		t.Fatalf("original file should be backed up, got %q err=%v", backup, err)
+	}
+}
+
+// TestEnqueueMetadataSync_QueueFullDoesNotDrop 验证 Issue #5：
+// 队列只剩 2 个 worker 时批量投递 6 个辅助文件，不能再静默丢弃后 4 个。
+func TestEnqueueMetadataSync_QueueFullDoesNotDrop(t *testing.T) {
+	oldTimeout := metadataEnqueueTimeout
+	metadataEnqueueTimeout = 100 * time.Millisecond
+	defer func() { metadataEnqueueTimeout = oldTimeout }()
+
+	m := &Monitor{}
+	var calls atomic.Int32
+	release := make(chan struct{})
+	started := make(chan struct{}, 2)
+	m.metadataSyncFn = func(_ context.Context, _ string, _ client115.LifeEventItem, localDir string, _ *client115.LifeClient) (string, error) {
+		n := calls.Add(1)
+		if n <= 2 {
+			started <- struct{}{}
+			<-release
+		}
+		return localDir, nil
+	}
+
+	localDir := t.TempDir()
+	for i := 0; i < 6; i++ {
+		m.enqueueMetadataSync(context.Background(), "acc",
+			client115.LifeEventItem{FileName: "x.srt"}, localDir, nil)
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("前两个异步 worker 未启动")
+		}
+	}
+	close(release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for calls.Load() < 6 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := calls.Load(); got != 6 {
+		t.Fatalf("辅助文件同步次数 = %d, want 6（队列满不得静默丢弃）", got)
 	}
 }
