@@ -455,8 +455,7 @@ func (m *Monitor) handleCreateFolderRecursive(
 					}
 				}
 				// 子目录：先 mkdir，然后递归
-				subRel := strings.TrimPrefix(
-					strings.TrimPrefix(entryCloudPath, rootMapping.cloudPath), "/")
+				subRel := cloudRelativePath(entryCloudPath, rootMapping.cloudPath)
 				subLocal := filepath.Join(rootLocalPath, sanitizePathParts(subRel))
 				_ = os.MkdirAll(subLocal, 0o755)
 				// 子目录的 cid 是 entry.CID（转为 string）
@@ -472,8 +471,7 @@ func (m *Monitor) handleCreateFolderRecursive(
 			}
 			// 非目录：计算本地相对路径，按扩展名分类处理
 			// 对齐全量生成 listAllFilesRecursive：媒体→生成 STRM；关联资源→真实下载；其它→忽略
-			relFromRoot := strings.TrimPrefix(
-				strings.TrimPrefix(entryCloudPath, rootMapping.cloudPath), "/")
+			relFromRoot := cloudRelativePath(entryCloudPath, rootMapping.cloudPath)
 			relLocal := sanitizePathParts(relFromRoot)
 			localParentDir := filepath.Join(rootLocalPath, filepath.Dir(relLocal))
 

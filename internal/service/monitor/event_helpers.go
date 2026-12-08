@@ -55,7 +55,7 @@ func matchPathMapping(cloudPath string, mappings []model.MonitorPathMapping, acc
 		// 精确匹配
 		if normalizedCloud == c.prefix {
 			return &pathMapping{
-				cloudPath:    mp.CloudPath,
+				cloudPath:    c.prefix,
 				localPath:    mp.LocalPath,
 				relativePath: "",
 			}
@@ -65,7 +65,7 @@ func matchPathMapping(cloudPath string, mappings []model.MonitorPathMapping, acc
 			relativePath := normalizedCloud[len(c.prefix)+1:]
 			localPath := filepath.Join(mp.LocalPath, sanitizePathParts(relativePath))
 			return &pathMapping{
-				cloudPath:    mp.CloudPath,
+				cloudPath:    c.prefix,
 				localPath:    localPath,
 				relativePath: relativePath,
 			}
@@ -376,6 +376,23 @@ func isMediaFile(fileName string, extensions []string) bool {
 		}
 	}
 	return false
+}
+
+// cloudRelativePath 计算 entry 相对映射云前缀的路径；两侧统一 normalize，
+// 避免配置带前导 '/' 时裸 TrimPrefix 不命中，导致整段云端路径被拼到本地根（Issue #5）。
+func cloudRelativePath(entryCloudPath, mappingCloudPath string) string {
+	entry := normalizeCloudPath(entryCloudPath)
+	prefix := normalizeCloudPath(mappingCloudPath)
+	if prefix == "" {
+		return entry
+	}
+	if entry == prefix {
+		return ""
+	}
+	if strings.HasPrefix(entry, prefix+"/") {
+		return strings.TrimPrefix(entry, prefix+"/")
+	}
+	return entry // 兜底：保持旧行为，不 panic
 }
 
 // sanitizePathParts 清理路径中的非法字符（Windows 平台）
