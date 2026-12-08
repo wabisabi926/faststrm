@@ -33,8 +33,12 @@ const metadataMaxBytes = 200 << 20
 // metadataWorkerLimit 同时进行的辅助文件下载数；不要让字幕下载占满事件轮询线程。
 const metadataWorkerLimit = 2
 
-// enqueueMetadataSync 异步同步一个辅助文件。失败会做少量重试；队列满时丢弃并记录，
-// 避免拖慢生活事件主链路。
+// metadataEnqueueTimeout 队列满时最多等待多久，超时转同步下载兜底，
+// 避免批量移入时静默丢字幕（Issue #5）。
+var metadataEnqueueTimeout = 15 * time.Second
+
+// enqueueMetadataSync 异步同步一个辅助文件。失败会做少量重试；
+// 队列满时先有界等待，仍拿不到 slot 则同步执行，绝不静默丢弃。
 func (m *Monitor) enqueueMetadataSync(
 	ctx context.Context,
 	account string,
@@ -45,31 +49,55 @@ func (m *Monitor) enqueueMetadataSync(
 	m.metadataOnce.Do(func() {
 		m.metadataSem = make(chan struct{}, metadataWorkerLimit)
 	})
+	timer := time.NewTimer(metadataEnqueueTimeout)
+	defer timer.Stop()
 	select {
 	case m.metadataSem <- struct{}{}:
-	default:
-		logger.S().Warnf("[Monitor] 辅助文件同步队列已满，跳过: %s", event.FileName)
+		go func() {
+			defer func() { <-m.metadataSem }()
+			m.runMetadataSync(ctx, account, event, localDir, lifeClient)
+		}()
 		return
+	case <-ctx.Done():
+		// 事件轮询已取消；该事件不会标记 processed，下一轮会重放。
+		logger.S().Warnf("[Monitor] 辅助文件同步取消: %s", event.FileName)
+		return
+	case <-timer.C:
+		logger.S().Warnf("[Monitor] 辅助文件同步队列等待超时，转同步下载: %s", event.FileName)
 	}
-	go func() {
-		defer func() { <-m.metadataSem }()
-		for attempt := 0; attempt < 3; attempt++ {
-			if attempt > 0 {
-				delay := time.Duration(attempt*attempt) * time.Second
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(delay):
-				}
-			}
-			// 使用独立 context：不能跟随本轮轮询结束而取消已开始的下载。
-			if _, err := m.syncMetadataFile(context.Background(), account, event, localDir, lifeClient); err == nil {
+	// 队列持续忙：同步执行，保证字幕不丢（Issue #5）。
+	m.runMetadataSync(context.Background(), account, event, localDir, lifeClient)
+}
+
+// runMetadataSync 执行辅助文件同步与有限重试；异步 worker 与同步兜底共用。
+func (m *Monitor) runMetadataSync(
+	ctx context.Context,
+	account string,
+	event client115.LifeEventItem,
+	localDir string,
+	lifeClient *client115.LifeClient,
+) {
+	syncFn := m.metadataSyncFn
+	if syncFn == nil {
+		syncFn = m.syncMetadataFile
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			delay := time.Duration(attempt*attempt) * time.Second
+			select {
+			case <-ctx.Done():
 				return
-			} else {
-				logger.S().Warnf("[Monitor] 辅助文件同步失败（第 %d 次）: %s: %v", attempt+1, event.FileName, err)
+			case <-time.After(delay):
 			}
 		}
-	}()
+		// 使用独立 context：不能跟随本轮轮询结束而取消已开始的下载。
+		if _, err := syncFn(context.Background(), account, event, localDir, lifeClient); err == nil {
+			return
+		} else {
+			logger.S().Warnf("[Monitor] 辅助文件同步失败（第 %d 次）: %s: %v", attempt+1, event.FileName, err)
+		}
+	}
+	logger.S().Errorf("[Monitor] 辅助文件同步最终失败: %s", event.FileName)
 }
 
 // isDownloadExtFile 判断文件名是否属于「辅助文件」（下载到本地而非生成 STRM）。

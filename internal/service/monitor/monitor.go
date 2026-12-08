@@ -110,7 +110,9 @@ type Monitor struct {
 	// 字幕/元数据同步用有界并发，避免大文件下载阻塞事件轮询。
 	metadataSem  chan struct{}
 	metadataOnce sync.Once
-	mu           sync.RWMutex
+	// metadataSyncFn 仅用于测试注入；生产为 nil，走 syncMetadataFile。
+	metadataSyncFn func(context.Context, string, client115.LifeEventItem, string, *client115.LifeClient) (string, error)
+	mu             sync.RWMutex
 
 	// prefixCIDCache 映射云端前缀 → cid 缓存（P0-2 前缀反查用，避免每个事件都打 /files/getid）
 	prefixCIDMu    sync.Mutex
