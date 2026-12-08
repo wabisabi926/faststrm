@@ -19,7 +19,7 @@ cd ..
 go build ./cmd/server
 
 # 指定版本
-go build -ldflags "-X 'main.version=v1.5.12' -X 'main.BuildDate=2026-10-23T00:00:00Z'" ./cmd/server
+go build -ldflags "-X 'main.version=v1.5.13' -X 'main.BuildDate=2026-10-23T00:00:00Z'" ./cmd/server
 ```
 
 前端产物必须位于 `internal/web/spa/index.html`，否则嵌入的 Web UI 为空。
@@ -29,7 +29,7 @@ go build -ldflags "-X 'main.version=v1.5.12' -X 'main.BuildDate=2026-10-23T00:00
 ```bash
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
   -trimpath \
-  -ldflags "-X 'main.version=v1.5.12' -X 'main.BuildDate=...'" \
+  -ldflags "-X 'main.version=v1.5.13' -X 'main.BuildDate=...'" \
   -o dist/faststrm-windows-amd64-test-<date>-<version>.exe \
   ./cmd/server
 ```
