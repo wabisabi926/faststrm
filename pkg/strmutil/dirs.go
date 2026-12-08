@@ -1,9 +1,11 @@
 package strmutil
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 )
 
@@ -26,15 +28,7 @@ func RemoveEmptyParentsUpTo(dir string, stopAt []string) int {
 	if err != nil {
 		return 0
 	}
-	stops := make([]string, 0, len(stopAt))
-	for _, s := range stopAt {
-		if strings.TrimSpace(s) == "" {
-			continue
-		}
-		if sa, aerr := filepath.Abs(s); aerr == nil {
-			stops = append(stops, filepath.Clean(sa))
-		}
-	}
+	stops := normalizeStops(stopAt)
 	// 没有可用边界时一律不删：宁可留下空目录，也不能在配置异常时递归删到盘根
 	if len(stops) == 0 {
 		return 0
@@ -60,6 +54,80 @@ func RemoveEmptyParentsUpTo(dir string, stopAt []string) int {
 		cur = parent
 	}
 	return removed
+}
+
+// RemoveEmptyTreeUpTo 自底向上删除 dir 目录树内的空子目录，再尝试删除 dir 本身；
+// 若 dir 已被删除，继续从父目录向上清理空目录，直到 stopAt 边界（边界本身保留）。
+//
+// 与 RemoveEmptyParentsUpTo 的区别：后者只沿父链向上，空子目录会让整条链提前停止。
+// 典型场景：删除整剧目录后内部还残留空 Season 目录，剧目录本身因非空而无法被删除。
+//
+// 安全约束：
+//   - 只删空目录（os.Remove 遇到非空目录必然失败），有未托管文件的目录自动保留；
+//   - 无边界 / 目录不在任何边界之下时直接返回 0，不删到盘根；
+//   - 跳过符号链接目录与回收站目录，边界目录本身永不删除。
+func RemoveEmptyTreeUpTo(dir string, stopAt []string) int {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return 0
+	}
+	stops := normalizeStops(stopAt)
+	if len(stops) == 0 {
+		return 0
+	}
+	cur := filepath.Clean(abs)
+	if isStopDir(cur, stops) || !isUnderAnyStop(cur, stops) {
+		return 0
+	}
+
+	// 先收集目录再按深度降序删除：WalkDir 遍历过程中删除子目录会打断遍历。
+	var dirs []string
+	_ = filepath.WalkDir(cur, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return filepath.SkipDir
+		}
+		if p != cur && d.Name() == TrashDirName {
+			return filepath.SkipDir
+		}
+		dirs = append(dirs, p)
+		return nil
+	})
+	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
+
+	removed := 0
+	for _, d := range dirs {
+		if isStopDir(d, stops) || !isUnderAnyStop(d, stops) {
+			continue
+		}
+		if err := os.Remove(d); err == nil {
+			removed++
+		}
+	}
+	// 起点目录若已被删除，继续向上清理它留下的空父目录。
+	if _, statErr := os.Stat(cur); os.IsNotExist(statErr) {
+		removed += RemoveEmptyParentsUpTo(filepath.Dir(cur), stops)
+	}
+	return removed
+}
+
+// normalizeStops 归一化边界目录列表；空项与无法解析的项直接丢弃。
+func normalizeStops(stopAt []string) []string {
+	stops := make([]string, 0, len(stopAt))
+	for _, s := range stopAt {
+		if strings.TrimSpace(s) == "" {
+			continue
+		}
+		if sa, aerr := filepath.Abs(s); aerr == nil {
+			stops = append(stops, filepath.Clean(sa))
+		}
+	}
+	return stops
 }
 
 // pathKey 归一化路径用于比较：Windows 下大小写不敏感

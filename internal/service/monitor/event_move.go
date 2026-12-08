@@ -74,7 +74,7 @@ func (m *Monitor) handleMoveOutEvent(
 			return fmt.Errorf("移出映射安全清理目录失败: %w", err)
 		}
 		if config.RemoveEmptyDirs {
-			removeEmptyParents(filepath.Dir(oldLocalPath), config.PathMappings)
+			removeEmptyTree(oldLocalPath, config.PathMappings)
 		}
 		// DB 中清理以 oldCloudPath 为前缀的所有记录
 		if m.sqliteDB != nil {
@@ -155,7 +155,7 @@ func (m *Monitor) cleanupOldStrmAssets(
 			logger.S().Warnf("[Monitor] recreate 安全清理旧目录失败 %s: %v", oldLocalPath, err)
 		}
 		if config.RemoveEmptyDirs {
-			removeEmptyParents(filepath.Dir(oldLocalPath), config.PathMappings)
+			removeEmptyTree(oldLocalPath, config.PathMappings)
 		}
 		if m.sqliteDB != nil && oldCloudPath != "" {
 			if n, derr := db.DeleteByPathPrefix(m.sqliteDB, account, oldCloudPath); derr != nil {
@@ -816,7 +816,7 @@ func (m *Monitor) handleMoveEvent( //nolint:cyclop // complexity: 96
 		}
 		// 旧目录空则清理
 		if config.RemoveEmptyDirs && oldDir != newLocalDir {
-			removeEmptyParents(oldDir, config.PathMappings)
+			removeEmptyTree(oldDir, config.PathMappings)
 		}
 		m.appendLog(ctx, account, "move", true, cloudPath, newStrmPath,
 			fmt.Sprintf("STRM 已移动: %s → %s", oldStrmPath, newStrmPath))

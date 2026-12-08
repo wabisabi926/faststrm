@@ -171,7 +171,7 @@ func (m *Monitor) deleteOldStrmAssetsAtPath(
 			logger.S().Warnf("[Monitor] OTHER_TO_MEDIA 安全清理目录失败 %s: %v", oldDir, err)
 		}
 		if config.RemoveEmptyDirs {
-			removeEmptyParents(oldDir, config.PathMappings)
+			removeEmptyTree(oldDir, config.PathMappings)
 		}
 	} else {
 		// 单文件：只处理已托管且指纹未变的 STRM，移入回收站
@@ -309,7 +309,7 @@ func (m *Monitor) deleteOldStrmAtLocalPath(
 		}
 		// 清理空目录
 		if config.RemoveEmptyDirs {
-			removeEmptyParents(oldLocalPath, config.PathMappings)
+			removeEmptyTree(oldLocalPath, config.PathMappings)
 		}
 	} else {
 		// 单文件：oldLocalPath 是从云端路径反推的本地文件路径，真正的 STRM 是
@@ -493,6 +493,18 @@ func removeEmptyParents(startDir string, mappings []model.MonitorPathMapping) {
 	}
 	if n := strmutil.RemoveEmptyParentsUpTo(startDir, rootDirs); n > 0 {
 		logger.S().Debugf("[Monitor] 清理空目录 %d 个，起点=%s", n, startDir)
+	}
+}
+
+// removeEmptyTree 自底向上清理目录树内的空目录（含起点目录自身），再继续向上清理空父目录。
+// 与 removeEmptyParents 的区别：可处理“内部空子目录导致父目录无法删除”的场景。
+func removeEmptyTree(startDir string, mappings []model.MonitorPathMapping) {
+	rootDirs := getRootDirs(mappings)
+	if len(rootDirs) == 0 {
+		return
+	}
+	if n := strmutil.RemoveEmptyTreeUpTo(startDir, rootDirs); n > 0 {
+		logger.S().Debugf("[Monitor] 自底向上清理空目录 %d 个，起点=%s", n, startDir)
 	}
 }
 

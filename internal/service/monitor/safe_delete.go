@@ -78,9 +78,7 @@ func (m *Monitor) deleteManagedStrmTree(ctx context.Context, account, dir string
 			strmutil.MoveRelatedFilesToTrash(strmPath, root, trashDir, strmutil.DefaultRelatedExts)
 		}
 	}
-	if moved > 0 {
-		removeEmptyParents(dir, config.PathMappings)
-	}
+	// 空目录清理统一由调用方按 RemoveEmptyDirs 配置处理（文件级/目录级起点不同）。
 	return moved, nil
 }
 

@@ -64,7 +64,8 @@ func (m *Monitor) handleDeleteEvent(
 			return fmt.Errorf("安全清理目录失败: %w", delErr)
 		}
 		if config.RemoveEmptyDirs {
-			removeEmptyParents(filepath.Dir(targetDir), config.PathMappings)
+			// 从 targetDir 自身向上清理：它可能因内部空子目录而残留，且父目录非空时不能跳过它。
+			removeEmptyTree(targetDir, config.PathMappings)
 		}
 		m.appendLog(ctx, account, "delete", true, cloudPath, targetDir,
 			fmt.Sprintf("目录已安全清理（仅托管 STRM，%d 项移入回收站）", deleted))
