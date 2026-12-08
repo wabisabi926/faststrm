@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wabisabi926/faststrm/internal/model"
 	"github.com/wabisabi926/faststrm/internal/service/client115"
 	"github.com/wabisabi926/faststrm/pkg/logger"
 	"github.com/wabisabi926/faststrm/pkg/strmutil"
@@ -33,43 +34,94 @@ const metadataMaxBytes = 200 << 20
 // metadataWorkerLimit 同时进行的辅助文件下载数；不要让字幕下载占满事件轮询线程。
 const metadataWorkerLimit = 2
 
-// metadataEnqueueTimeout 队列满时最多等待多久，超时转同步下载兜底，
-// 避免批量移入时静默丢字幕（Issue #5）。
-var metadataEnqueueTimeout = 15 * time.Second
+// metadataQueueSize / metadataBacklogLimit 控制突发批量时的内存上限：
+// 事件循环只做非阻塞入队，队列满时返回 false，由调用方让事件下一轮重试。
+var (
+	metadataQueueSize    = 64
+	metadataBacklogLimit = 256
+)
 
-// enqueueMetadataSync 异步同步一个辅助文件。失败会做少量重试；
-// 队列满时先有界等待，仍拿不到 slot 则同步执行，绝不静默丢弃。
+// metadataJob 一个待同步的辅助文件任务。
+type metadataJob struct {
+	account    string
+	event      client115.LifeEventItem
+	localDir   string
+	lifeClient *client115.LifeClient
+}
+
+// enqueueMetadataSync 非阻塞投递一个辅助文件同步任务。
+// 返回 false 表示队列（含 backlog）已满，调用方应返回错误让事件重试。
 func (m *Monitor) enqueueMetadataSync(
-	ctx context.Context,
 	account string,
 	event client115.LifeEventItem,
 	localDir string,
 	lifeClient *client115.LifeClient,
-) {
-	m.metadataOnce.Do(func() {
-		m.metadataSem = make(chan struct{}, metadataWorkerLimit)
-	})
-	timer := time.NewTimer(metadataEnqueueTimeout)
-	defer timer.Stop()
+) bool {
+	m.startMetadataWorkers()
+	job := metadataJob{account: account, event: event, localDir: localDir, lifeClient: lifeClient}
 	select {
-	case m.metadataSem <- struct{}{}:
-		go func() {
-			defer func() { <-m.metadataSem }()
-			m.runMetadataSync(ctx, account, event, localDir, lifeClient)
-		}()
-		return
-	case <-ctx.Done():
-		// 事件轮询已取消；该事件不会标记 processed，下一轮会重放。
-		logger.S().Warnf("[Monitor] 辅助文件同步取消: %s", event.FileName)
-		return
-	case <-timer.C:
-		logger.S().Warnf("[Monitor] 辅助文件同步队列等待超时，转同步下载: %s", event.FileName)
+	case m.metadataJobs <- job:
+		return true
+	default:
 	}
-	// 队列持续忙：同步执行，保证字幕不丢（Issue #5）。
-	m.runMetadataSync(context.Background(), account, event, localDir, lifeClient)
+
+	m.metadataBacklogMu.Lock()
+	if len(m.metadataBacklog) >= metadataBacklogLimit {
+		n := len(m.metadataBacklog)
+		m.metadataBacklogMu.Unlock()
+		logger.S().Warnf("[Monitor] 辅助文件同步队列已满（backlog=%d），事件将重试: %s", n, event.FileName)
+		return false
+	}
+	m.metadataBacklog = append(m.metadataBacklog, job)
+	backlog := len(m.metadataBacklog)
+	m.metadataBacklogMu.Unlock()
+	m.pumpMetadataBacklog()
+	logger.S().Debugf("[Monitor] 辅助文件已入队: %s (backlog=%d)", event.FileName, backlog)
+	return true
 }
 
-// runMetadataSync 执行辅助文件同步与有限重试；异步 worker 与同步兜底共用。
+// startMetadataWorkers 懒启动固定数量的 worker（每个 Monitor 只启动一次）。
+func (m *Monitor) startMetadataWorkers() {
+	m.metadataJobsOnce.Do(func() {
+		m.metadataJobs = make(chan metadataJob, metadataQueueSize)
+		for i := 0; i < metadataWorkerLimit; i++ {
+			go m.metadataWorker()
+		}
+	})
+}
+
+func (m *Monitor) metadataWorker() {
+	for job := range m.metadataJobs {
+		m.runMetadataSync(context.Background(), job.account, job.event, job.localDir, job.lifeClient)
+		m.pumpMetadataBacklog()
+	}
+}
+
+// pumpMetadataBacklog 把 backlog 中的任务尽量搬进 jobs 通道；通道满即停。
+// 先摘除再投递，避免并发 pump 时同一任务被重复投递。
+func (m *Monitor) pumpMetadataBacklog() {
+	for {
+		m.metadataBacklogMu.Lock()
+		if len(m.metadataBacklog) == 0 {
+			m.metadataBacklogMu.Unlock()
+			return
+		}
+		job := m.metadataBacklog[0]
+		m.metadataBacklog = m.metadataBacklog[1:]
+		m.metadataBacklogMu.Unlock()
+
+		select {
+		case m.metadataJobs <- job:
+		default:
+			m.metadataBacklogMu.Lock()
+			m.metadataBacklog = append([]metadataJob{job}, m.metadataBacklog...)
+			m.metadataBacklogMu.Unlock()
+			return
+		}
+	}
+}
+
+// runMetadataSync 执行辅助文件同步与有限重试；由固定 worker 调用。
 func (m *Monitor) runMetadataSync(
 	ctx context.Context,
 	account string,
@@ -100,8 +152,63 @@ func (m *Monitor) runMetadataSync(
 	logger.S().Errorf("[Monitor] 辅助文件同步最终失败: %s", event.FileName)
 }
 
+// resolveAuxSyncConfig 统一解析辅助文件同步的开关与扩展名集合。
+//
+// 优先级与文件夹递归保持一致：
+//   - 扩展名：LifeMonitor.DownloadExtensions 优先，空则回落全局 DownloadExtensions
+//   - 开关：LifeMonitor.AutoDownloadMetadata 且全局 Download.AutoDownloadMetadata 同时开启
+//
+// appSettingsFn 未注入时视为功能关闭（与历史行为一致）。
+func (m *Monitor) resolveAuxSyncConfig(config model.LifeMonitorSettings) (bool, []string) {
+	if m.appSettingsFn == nil {
+		return false, nil
+	}
+	global := m.appSettingsFn()
+	if global == nil {
+		return false, nil
+	}
+	enabled := config.AutoDownloadMetadata
+	if !global.Download.AutoDownloadMetadata {
+		enabled = false
+	}
+	exts := config.DownloadExtensions
+	if len(exts) == 0 {
+		exts = global.DownloadExtensions
+	}
+	return enabled, exts
+}
+
+// isAuxSyncFile 判断文件名是否属于「辅助文件」且当前配置允许同步。
+func (m *Monitor) isAuxSyncFile(fileName string, config model.LifeMonitorSettings) bool {
+	enabled, exts := m.resolveAuxSyncConfig(config)
+	if !enabled {
+		return false
+	}
+	return isAuxExtension(fileName, resolvedStrmExtensions(config), exts)
+}
+
+// isAuxExtension 纯逻辑：扩展名命中 DownloadExtensions 且不在 StrmExtensions 中。
+// 同时命中时按 STRM 处理（优先）。
+func isAuxExtension(fileName string, strmExts, downloadExts []string) bool {
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(fileName), "."))
+	if ext == "" {
+		return false
+	}
+	for _, e := range strmExts {
+		if strings.EqualFold(strings.TrimPrefix(strings.TrimSpace(e), "."), ext) {
+			return false
+		}
+	}
+	for _, e := range downloadExts {
+		if strings.EqualFold(strings.TrimPrefix(strings.TrimSpace(e), "."), ext) {
+			return true
+		}
+	}
+	return false
+}
+
 // isDownloadExtFile 判断文件名是否属于「辅助文件」（下载到本地而非生成 STRM）。
-// 同时命中 StrmExtensions 时按 STRM 处理（优先）。
+// 仅看全局设置；生活监控内的配置差异请用 isAuxSyncFile。
 func (m *Monitor) isDownloadExtFile(fileName string) bool {
 	if m.appSettingsFn == nil {
 		return false
@@ -110,21 +217,7 @@ func (m *Monitor) isDownloadExtFile(fileName string) bool {
 	if s == nil {
 		return false
 	}
-	ext := strings.ToLower(filepath.Ext(fileName))
-	if ext == "" {
-		return false
-	}
-	for _, e := range s.EffectiveStrmExtensions() {
-		if strings.EqualFold(strings.TrimPrefix(strings.TrimSpace(e), "."), strings.TrimPrefix(ext, ".")) {
-			return false
-		}
-	}
-	for _, e := range s.DownloadExtensions {
-		if strings.EqualFold(strings.TrimPrefix(strings.TrimSpace(e), "."), strings.TrimPrefix(ext, ".")) {
-			return true
-		}
-	}
-	return false
+	return isAuxExtension(fileName, s.EffectiveStrmExtensions(), s.DownloadExtensions)
 }
 
 // syncMetadataFile 下载单个辅助文件到 localDir，返回本地路径。

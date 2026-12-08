@@ -559,6 +559,9 @@ func (m *Monitor) downloadRelatedFile(
 	lifeClient *client115.LifeClient,
 	pickcode, cloudPath, savePath string,
 ) error {
+	if m.downloadRelatedFileFn != nil {
+		return m.downloadRelatedFileFn(ctx, lifeClient, pickcode, cloudPath, savePath)
+	}
 	if !isValidPickcode(pickcode) {
 		return fmt.Errorf("关联资源 pickcode 无效(需17位字母数字): %q cloud=%s", pickcode, cloudPath)
 	}

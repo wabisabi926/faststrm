@@ -20,6 +20,7 @@ func newMetadataTestMonitor(downloadExts, strmExts []string) *Monitor {
 		return &model.Settings{
 			StrmExtensions:     strmExts,
 			DownloadExtensions: downloadExts,
+			Download:           model.DownloadSettings{AutoDownloadMetadata: true},
 		}
 	})
 	return m
@@ -102,12 +103,8 @@ func TestDownloadMetadataFile_ValidatesLength(t *testing.T) {
 }
 
 // TestEnqueueMetadataSync_QueueFullDoesNotDrop 验证 Issue #5：
-// 队列只剩 2 个 worker 时批量投递 6 个辅助文件，不能再静默丢弃后 4 个。
+// 2 个 worker 忙时批量投递 6 个辅助文件，不能再静默丢弃后 4 个。
 func TestEnqueueMetadataSync_QueueFullDoesNotDrop(t *testing.T) {
-	oldTimeout := metadataEnqueueTimeout
-	metadataEnqueueTimeout = 100 * time.Millisecond
-	defer func() { metadataEnqueueTimeout = oldTimeout }()
-
 	m := &Monitor{}
 	var calls atomic.Int32
 	release := make(chan struct{})
@@ -123,8 +120,9 @@ func TestEnqueueMetadataSync_QueueFullDoesNotDrop(t *testing.T) {
 
 	localDir := t.TempDir()
 	for i := 0; i < 6; i++ {
-		m.enqueueMetadataSync(context.Background(), "acc",
-			client115.LifeEventItem{FileName: "x.srt"}, localDir, nil)
+		if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "x.srt"}, localDir, nil) {
+			t.Fatalf("第 %d 个任务不应被拒绝", i+1)
+		}
 	}
 	for i := 0; i < 2; i++ {
 		select {
@@ -141,5 +139,165 @@ func TestEnqueueMetadataSync_QueueFullDoesNotDrop(t *testing.T) {
 	}
 	if got := calls.Load(); got != 6 {
 		t.Fatalf("辅助文件同步次数 = %d, want 6（队列满不得静默丢弃）", got)
+	}
+}
+
+// TestEnqueueMetadataSync_NonBlockingBurst 事件循环只入队：worker 全忙时
+// 连续投递 100 个任务也必须立即返回，不能像旧实现那样等 15 秒再同步下载。
+func TestEnqueueMetadataSync_NonBlockingBurst(t *testing.T) {
+	m := &Monitor{}
+	release := make(chan struct{})
+	started := make(chan struct{}, 2)
+	var calls atomic.Int32
+	m.metadataSyncFn = func(_ context.Context, _ string, _ client115.LifeEventItem, localDir string, _ *client115.LifeClient) (string, error) {
+		n := calls.Add(1)
+		if n <= 2 {
+			started <- struct{}{}
+			<-release
+		}
+		return localDir, nil
+	}
+
+	localDir := t.TempDir()
+	for i := 0; i < 2; i++ {
+		if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "first.srt"}, localDir, nil) {
+			t.Fatal("first enqueue rejected")
+		}
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("worker 未启动")
+		}
+	}
+
+	start := time.Now()
+	for i := 0; i < 100; i++ {
+		if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "burst.srt"}, localDir, nil) {
+			t.Fatalf("burst 第 %d 个任务不应被拒绝", i+1)
+		}
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("100 个任务入队耗时 %v，疑似仍被阻塞", elapsed)
+	}
+	close(release)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for calls.Load() < 102 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := calls.Load(); got != 102 {
+		t.Fatalf("辅助文件同步次数 = %d, want 102", got)
+	}
+}
+
+// TestEnqueueMetadataSync_BacklogFullReturnsFalse 队列 + backlog 都满时必须
+// 明确返回 false，让上层事件重试，而不是静默丢弃。
+func TestEnqueueMetadataSync_BacklogFullReturnsFalse(t *testing.T) {
+	oldQueue, oldBacklog := metadataQueueSize, metadataBacklogLimit
+	metadataQueueSize, metadataBacklogLimit = 2, 1
+	defer func() {
+		metadataQueueSize, metadataBacklogLimit = oldQueue, oldBacklog
+	}()
+
+	m := &Monitor{}
+	release := make(chan struct{})
+	started := make(chan struct{}, 2)
+	m.metadataSyncFn = func(_ context.Context, _ string, _ client115.LifeEventItem, localDir string, _ *client115.LifeClient) (string, error) {
+		started <- struct{}{}
+		<-release
+		return localDir, nil
+	}
+	localDir := t.TempDir()
+
+	for i := 0; i < 2; i++ {
+		if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "busy.srt"}, localDir, nil) {
+			t.Fatalf("第 %d 个任务应入队", i+1)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case <-started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("worker 未启动")
+		}
+	}
+	if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "c.srt"}, localDir, nil) {
+		t.Fatal("第三个任务应进 jobs 通道")
+	}
+	if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "d.srt"}, localDir, nil) {
+		t.Fatal("第四个任务应进 jobs 通道")
+	}
+	if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "e.srt"}, localDir, nil) {
+		t.Fatal("第五个任务应进 backlog")
+	}
+	if m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "f.srt"}, localDir, nil) {
+		t.Fatalf("队列 + backlog 都满时应返回 false (jobs=%d/%d backlog=%d)", len(m.metadataJobs), cap(m.metadataJobs), len(m.metadataBacklog))
+	}
+	close(release)
+}
+
+func TestResolveAuxSyncConfig(t *testing.T) {
+	m := &Monitor{}
+	m.SetAppSettingsFn(func() *model.Settings {
+		return &model.Settings{
+			StrmExtensions:     []string{"mkv"},
+			DownloadExtensions: []string{"srt"},
+			Download:           model.DownloadSettings{AutoDownloadMetadata: true},
+		}
+	})
+
+	enabled, exts := m.resolveAuxSyncConfig(model.LifeMonitorSettings{
+		AutoDownloadMetadata: true,
+		DownloadExtensions:   []string{"ass"},
+	})
+	if !enabled || len(exts) != 1 || exts[0] != "ass" {
+		t.Fatalf("lifeMonitor 配置应优先: enabled=%v exts=%v", enabled, exts)
+	}
+
+	enabled, exts = m.resolveAuxSyncConfig(model.LifeMonitorSettings{AutoDownloadMetadata: true})
+	if !enabled || len(exts) != 1 || exts[0] != "srt" {
+		t.Fatalf("空扩展名应继承全局: enabled=%v exts=%v", enabled, exts)
+	}
+
+	m.SetAppSettingsFn(func() *model.Settings {
+		return &model.Settings{
+			DownloadExtensions: []string{"srt"},
+			Download:           model.DownloadSettings{AutoDownloadMetadata: false},
+		}
+	})
+	if enabled, _ := m.resolveAuxSyncConfig(model.LifeMonitorSettings{AutoDownloadMetadata: true}); enabled {
+		t.Fatal("全局开关关闭时应禁用")
+	}
+
+	m.SetAppSettingsFn(nil)
+	if enabled, _ := m.resolveAuxSyncConfig(model.LifeMonitorSettings{AutoDownloadMetadata: true}); enabled {
+		t.Fatal("未注入全局设置时应禁用")
+	}
+}
+
+func TestIsAuxSyncFile(t *testing.T) {
+	m := newMetadataTestMonitor(
+		[]string{"srt", "ass", "nfo", "jpg"},
+		[]string{"mkv", "mp4"},
+	)
+	cfg := model.LifeMonitorSettings{AutoDownloadMetadata: true}
+	cases := []struct {
+		name string
+		want bool
+	}{
+		{"剧集.S01E01.zh.srt", true},
+		{"剧集.S01E01.ass", true},
+		{"剧集.S01E01.nfo", true},
+		{"poster.jpg", true},
+		{"剧集.S01E01.mkv", false},
+		{"说明.txt", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		if got := m.isAuxSyncFile(c.name, cfg); got != c.want {
+			t.Fatalf("isAuxSyncFile(%q) = %v, want %v", c.name, got, c.want)
+		}
 	}
 }

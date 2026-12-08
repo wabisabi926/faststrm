@@ -77,6 +77,14 @@ const (
 	MappingTypeNone         MappingType = "NONE"
 )
 
+// DecisionAction 决策后的动作类型（空=沿用 legacy 按事件类型分发）
+type DecisionAction string
+
+const (
+	// ActionMetadataSync 辅助文件（字幕/nfo/海报等）同步：下载到本地，不生成 STRM。
+	ActionMetadataSync DecisionAction = "metadata_sync"
+)
+
 // parseMappingType 兼容 legacy（空或其他字符串默认 MEDIA）
 func parseMappingType(s string) MappingType {
 	switch strings.ToLower(strings.TrimSpace(s)) {
@@ -116,14 +124,19 @@ type EventDecision struct {
 	FileSize           int64
 	UnderMinFileSize   bool // size<MinFileSize 命中黑名单等
 	UnderBlacklist     bool
-	EventTypeEnabled   bool   // EventTypesSettings 开关（create/remove/rename/move 是否启用）
-	SkipReason         string // 非空则 ShouldAct=false，INFO 级会打这个
+	EventTypeEnabled   bool           // EventTypesSettings 开关（create/remove/rename/move 是否启用）
+	Action             DecisionAction // 空=legacy 分发；metadata_sync=辅助文件同步
+	SkipReason         string         // 非空则 ShouldAct=false，INFO 级会打这个
 }
 
 // ShouldAct 决策之后是否真的调用副作用 handler
 func (d EventDecision) ShouldAct() bool {
 	if strings.TrimSpace(d.SkipReason) != "" {
 		return false
+	}
+	if d.Action == ActionMetadataSync {
+		// 辅助文件不生成 STRM，也不要求 pickcode（同步阶段会反查/重试）。
+		return d.EventTypeEnabled && d.MappingType == MappingTypeMedia && d.CloudPath != ""
 	}
 	if !d.EventTypeEnabled {
 		return false
@@ -169,10 +182,19 @@ func (d EventDecision) String() string {
 		fmt.Sprintf("pick=%q valid=%v", d.PickCode, d.IsValidPickcode),
 		fmt.Sprintf("size=%d underMin=%v underBl=%v", d.FileSize, d.UnderMinFileSize, d.UnderBlacklist),
 		fmt.Sprintf("eventTypeEnabled=%v", d.EventTypeEnabled),
+		fmt.Sprintf("action=%s", decisionActionLabel(d.Action)),
 		fmt.Sprintf("skipReason=%q", d.SkipReason),
 		fmt.Sprintf("shouldAct=%v", d.ShouldAct()),
 	)
 	return strings.Join(parts, " ")
+}
+
+// decisionActionLabel 让 EVENT_DECIDE 日志在 legacy 路径下也有可读动作名。
+func decisionActionLabel(action DecisionAction) string {
+	if action == "" {
+		return "legacy"
+	}
+	return string(action)
 }
 
 // ======================================================================
@@ -576,7 +598,16 @@ func (m *Monitor) preProcessEventWithSource( //nolint:cyclop // complexity: 34
 	// —— 路径映射：新版本 decideMappingResult（总是非 nil）
 	mr := decideMappingResult(account, cloudPath, config.PathMappings)
 
-	// 计算 skipReason（优先级顺序：先错误/未开启/路径解析失败，再映射/扩展名/pickcode/大小/黑名单）
+	// —— 辅助文件（字幕/nfo/海报等）：create 事件不再按「非媒体扩展名」跳过，
+	// 而是走 metadata_sync 动作直接下载。必须在 invalid_pickcode / 扩展名判断之前放行，
+	// 否则同步阶段的反查/重试逻辑永远没有机会执行（Issue #5 补充观察）。
+	auxEnabled, auxExts := m.resolveAuxSyncConfig(config)
+	auxCandidate := kind == "create" && !extOK && len(auxExts) > 0 &&
+		isAuxExtension(event.FileName, resolvedStrmExtensions(config), auxExts)
+	auxEligible := auxCandidate && auxEnabled && typeEnabled && cloudPath != "" &&
+		mr.MappingType == MappingTypeMedia
+
+	// 计算 skipReason（优先级顺序：先错误/未开启/路径解析失败，再映射/辅助文件/扩展名/pickcode/大小/黑名单）
 	var skipReason string
 	switch {
 	case !typeEnabled:
@@ -591,6 +622,10 @@ func (m *Monitor) preProcessEventWithSource( //nolint:cyclop // complexity: 34
 		skipReason = "mapping_unrecognized"
 	case mr.MappingType != MappingTypeMedia:
 		skipReason = "mapping_type_other_" + string(mr.MappingType)
+	case auxEligible:
+		// 辅助文件同步：不生成 STRM，也不要求 pickcode（同步阶段会反查）。
+	case auxCandidate:
+		skipReason = "aux_sync_disabled"
 	case kind != "new_folder" && kind != "delete" && !validPick:
 		skipReason = "invalid_pickcode"
 	case kind != "new_folder" && kind != "delete" && event.FileCategory != 0 && !extOK:
@@ -623,6 +658,9 @@ func (m *Monitor) preProcessEventWithSource( //nolint:cyclop // complexity: 34
 		UnderBlacklist:     underBl,
 		EventTypeEnabled:   typeEnabled,
 		SkipReason:         skipReason,
+	}
+	if auxEligible {
+		decision.Action = ActionMetadataSync
 	}
 	// —— 永远 INFO 级：诊断第一！
 	logger.S().Infof("[Monitor] EVENT_DECIDE %s", decision.String())

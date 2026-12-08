@@ -107,12 +107,15 @@ type Monitor struct {
 	managed          strm.ManagedRecorder     // STRM 托管登记（可为 nil）
 	// appSettingsFn 全局设置读取器（读取 DownloadExtensions 等），可为 nil
 	appSettingsFn func() *model.Settings
-	// 字幕/元数据同步用有界并发，避免大文件下载阻塞事件轮询。
-	metadataSem  chan struct{}
-	metadataOnce sync.Once
-	// metadataSyncFn 仅用于测试注入；生产为 nil，走 syncMetadataFile。
-	metadataSyncFn func(context.Context, string, client115.LifeEventItem, string, *client115.LifeClient) (string, error)
-	mu             sync.RWMutex
+	// 字幕/元数据同步用有界队列 + 固定 worker：事件循环只入队，不阻塞。
+	metadataJobs      chan metadataJob
+	metadataJobsOnce  sync.Once
+	metadataBacklogMu sync.Mutex
+	metadataBacklog   []metadataJob
+	// metadataSyncFn / downloadRelatedFileFn 仅用于测试注入；生产为 nil，走真实实现。
+	metadataSyncFn        func(context.Context, string, client115.LifeEventItem, string, *client115.LifeClient) (string, error)
+	downloadRelatedFileFn func(context.Context, *client115.LifeClient, string, string, string) error
+	mu                    sync.RWMutex
 
 	// prefixCIDCache 映射云端前缀 → cid 缓存（P0-2 前缀反查用，避免每个事件都打 /files/getid）
 	prefixCIDMu    sync.Mutex

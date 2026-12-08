@@ -229,6 +229,8 @@ func (m *Monitor) handleCreateEvent(
 	lifeClient *client115.LifeClient,
 	notify bool,
 ) error {
+	config := m.settingsFn()
+
 	// BDMV 原盘：位于 BDMV/STREAM 内的视频流不生成 STRM
 	// （一个蓝光原盘会变成上百个 m2ts 碎片，对齐参考项目 directory_upload_skip_bdmv_stream）
 	if model.IsBdmvStreamPath(cloudPath) {
@@ -244,13 +246,32 @@ func (m *Monitor) handleCreateEvent(
 	// 同名空目录、且 FsFiles(文件ID) 返回空 → 一个 STRM 都生成不了且无日志报错。
 	// 仅当"目录名带媒体扩展名"（正常目录几乎不会）时才额外校验一次，避免多余 API 调用。
 	isFolder := event.FileCategory == 0
-	if isFolder && lifeClient != nil && isMediaFile(event.FileName, resolvedStrmExtensions(m.settingsFn())) {
+	if isFolder && lifeClient != nil &&
+		(isMediaFile(event.FileName, resolvedStrmExtensions(config)) || m.isAuxSyncFile(event.FileName, config)) {
 		if empty, ferr := folderIsEmpty(ctx, lifeClient, event.FileID); ferr == nil && empty {
 			logger.S().Warnf("[Monitor] create: 目录事件疑似单文件误标 name=%s fid=%s → 回退按单文件处理",
 				event.FileName, event.FileID)
 			isFolder = false
 		}
 	}
+
+	// 字幕/nfo/海报等辅助文件：不生成 STRM，直接下载到本地（网盘后续补字幕自动同步）。
+	// 必须放在文件夹分支之前：115 偶发把单文件标成 FileCategory==0，若先走文件夹分支会
+	// mkdir 出 "xxx.zh.srt/" 之类的空目录，永远到不了这里。
+	if !isFolder && m.isAuxSyncFile(event.FileName, config) {
+		localParentDir := singleFileParentDir(mapping)
+		if !m.enqueueMetadataSync(account, event, localParentDir, lifeClient) {
+			m.appendLog(ctx, account, "create", false, cloudPath, localParentDir,
+				"辅助文件同步队列已满，事件将重试")
+			return fmt.Errorf("辅助文件同步队列已满: %s", event.FileName)
+		}
+		m.appendLog(ctx, account, "create", true, cloudPath, localParentDir, "辅助文件已加入同步队列")
+		if m.intent != nil {
+			m.intent.Mark(event.FileID)
+		}
+		return nil
+	}
+
 	if isFolder {
 		if err := os.MkdirAll(mapping.localPath, 0o755); err != nil {
 			m.appendLog(ctx, account, "create", false, cloudPath, mapping.localPath,
@@ -296,14 +317,6 @@ func (m *Monitor) handleCreateEvent(
 	// 需回收一级到父目录（对齐参考项目取 file_path.parent），否则会多拼一层同名目录。
 	// 精确匹配(映射根)时 singleFileParentDir 返回原值。
 	localParentDir := singleFileParentDir(mapping)
-
-	// 字幕/nfo/海报等辅助文件：不生成 STRM，直接下载到本地（网盘后续补字幕自动同步）。
-	// 必须在构造单文件输入前判断，避免为辅助文件白解析一次 pickcode。
-	if m.isDownloadExtFile(event.FileName) {
-		m.enqueueMetadataSync(ctx, account, event, localParentDir, lifeClient)
-		m.appendLog(ctx, account, "create", true, cloudPath, localParentDir, "辅助文件已加入同步队列")
-		return nil
-	}
 
 	// 单文件事件
 	in := singleFileCreateInput{
@@ -399,18 +412,7 @@ func (m *Monitor) handleCreateFolderRecursive(
 	pageLimit := 1000
 	// 关联资源扩展名集合（生活监控 DownloadExtensions，空则继承全局；
 	// 全局也为空表示不下载附带文件）。
-	downloadExtSrc := config.DownloadExtensions
-	autoDownload := config.AutoDownloadMetadata
-	if m.appSettingsFn != nil {
-		if global := m.appSettingsFn(); global != nil {
-			if len(downloadExtSrc) == 0 {
-				downloadExtSrc = global.DownloadExtensions
-			}
-			if !global.Download.AutoDownloadMetadata {
-				autoDownload = false
-			}
-		}
-	}
+	autoDownload, downloadExtSrc := m.resolveAuxSyncConfig(config)
 	downloadExts := buildDownloadExtSet(downloadExtSrc)
 
 	for offset := 0; ; offset += pageLimit {
@@ -503,6 +505,11 @@ func (m *Monitor) handleCreateFolderRecursive(
 				if err := m.downloadRelatedFile(ctx, lifeClient, entry.PickCode, entryCloudPath, savePath); err != nil {
 					logger.S().Warnf("[Monitor] 关联资源下载失败 cloud=%s: %v", entryCloudPath, err)
 				} else {
+					// 递归已下载过该辅助文件，抑制随后到达的同文件独立 create 事件，
+					// 避免重复下载/覆盖出 .bak。
+					if m.intent != nil {
+						m.intent.Mark(fmt.Sprintf("%v", entry.FID))
+					}
 					logger.S().Debugf("[Monitor] 关联资源已下载: %s", savePath)
 				}
 			}
