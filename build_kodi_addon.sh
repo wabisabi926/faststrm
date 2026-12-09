@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# FastStrm Kodi (CoreELEC / Linux ARM64) 插件一键构建脚本
+# FastStrm Kodi (CoreELEC / LibreELEC / Linux) 插件一键构建脚本
 # 作用: 交叉编译 Go 单二进制、生成 Kodi 插件文件 (addon.xml, service.py 等) 并打包为 ZIP
-# 用法: ./build_kodi_addon.sh [arm64|armv7|amd64|all|<预编译二进制路径>]
+# 用法: ./build_kodi_addon.sh [arm64|armv7|amd64|x86_64|all|<预编译二进制路径>]
 #   - 默认 arm64 (CoreELEC 主流平台)
+#   - x86_64 / amd64 用于 LibreELEC Generic 等 x86 平台
 # ==============================================================================
 
 set -e
@@ -98,9 +99,9 @@ elif [ "${ARCH_PARAM}" = "armv7" ] || [ "${ARCH_PARAM}" = "arm7" ] || [ "${ARCH_
     compile_go "linux" "arm" "7" "faststrm_armv7"
     ZIP_ARCH_TAG="armv7"
 elif [ "${ARCH_PARAM}" = "amd64" ] || [ "${ARCH_PARAM}" = "x86_64" ]; then
-    echo "[2/4] 开始编译 AMD64 (64位 Linux x86) 二进制..."
+    echo "[2/4] 开始编译 AMD64 / x86_64 (64位 Linux x86 / LibreELEC Generic) 二进制..."
     compile_go "linux" "amd64" "" "faststrm_amd64"
-    ZIP_ARCH_TAG="amd64"
+    ZIP_ARCH_TAG="x86_64"
 elif [ "${ARCH_PARAM}" = "all" ] || [ "${ARCH_PARAM}" = "universal" ]; then
     echo "[2/4] 开始编译双架构 (ARM64 + AMD64) 通用二进制..."
     compile_go "linux" "arm64" "" "faststrm_arm64"
@@ -472,22 +473,32 @@ rm -f "${ZIP_PATH}"
 zip -r -q "${ZIP_PATH}" "${ADDON_ID}"
 
 # 5. 生成本地 Kodi 插件库结构与索引 (可选供 Web 服务器直接托管)
-echo "[5/5] 生成 Kodi 插件库结构 (dist/zips/) 与索引..."
-REPO_STAGING="${DIST_DIR}/zips/${ADDON_ID}"
-mkdir -p "${REPO_STAGING}"
-cp -f "${ZIP_PATH}" "${REPO_STAGING}/${ADDON_ID}-${KODI_VERSION}.zip"
-cp -f "${ADDON_DIR}/addon.xml" "${REPO_STAGING}/addon.xml"
-if [ -f "${ADDON_DIR}/icon.png" ]; then
-    cp -f "${ADDON_DIR}/icon.png" "${REPO_STAGING}/icon.png"
-fi
+# 多架构构建时必须跳过：同一 addon id 的索引只能指向一个 zip，
+# 连续打 arm64 / x86_64 会让后一个覆盖前一个。
+if [ "${KODI_SKIP_REPO:-0}" = "1" ]; then
+    echo "[5/5] KODI_SKIP_REPO=1，跳过插件库索引生成（多架构构建）"
+else
+    echo "[5/5] 生成 Kodi 插件库结构 (dist/zips/) 与索引..."
+    REPO_STAGING="${DIST_DIR}/zips/${ADDON_ID}"
+    mkdir -p "${REPO_STAGING}"
+    cp -f "${ZIP_PATH}" "${REPO_STAGING}/${ADDON_ID}-${KODI_VERSION}.zip"
+    cp -f "${ADDON_DIR}/addon.xml" "${REPO_STAGING}/addon.xml"
+    if [ -f "${ADDON_DIR}/icon.png" ]; then
+        cp -f "${ADDON_DIR}/icon.png" "${REPO_STAGING}/icon.png"
+    fi
 
-# 执行 build_repo.py 生成 addons.xml 与 md5
-if [ -f "${ROOT_DIR}/scripts/build_repo.py" ]; then
-    python3 "${ROOT_DIR}/scripts/build_repo.py" "${DIST_DIR}"
+    # 执行 build_repo.py 生成 addons.xml 与 md5
+    if [ -f "${ROOT_DIR}/scripts/build_repo.py" ]; then
+        python3 "${ROOT_DIR}/scripts/build_repo.py" "${DIST_DIR}"
+    fi
 fi
 
 echo "=================================================="
 echo " 全部构建完成！"
 echo " 单插件 ZIP: ${ZIP_PATH}"
-echo " 插件库目录: ${DIST_DIR}/zips/ (包含 addons.xml 及 md5)"
+if [ "${KODI_SKIP_REPO:-0}" = "1" ]; then
+    echo " 插件库索引: 已跳过（KODI_SKIP_REPO=1）"
+else
+    echo " 插件库目录: ${DIST_DIR}/zips/ (包含 addons.xml 及 md5)"
+fi
 echo "=================================================="

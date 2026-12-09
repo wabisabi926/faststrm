@@ -408,7 +408,7 @@ jobs:
           faststrm_linux_amd64
           faststrm_linux_arm64
 
-  # ---- Job 4: Kodi (CoreELEC / Linux ARM64) 后台服务插件 ----
+  # ---- Job 4: Kodi (CoreELEC ARM64 / LibreELEC x86_64) 后台服务插件 ----
   kodi-build:
     needs: release-notes
     runs-on: ubuntu-latest
@@ -439,20 +439,25 @@ jobs:
     - name: Install zip
       run: sudo apt-get update && sudo apt-get install -y zip
 
-    - name: Build Kodi addon (ARM64)
+    - name: Build Kodi addons (ARM64 + x86_64)
+      env:
+        KODI_SKIP_REPO: "1"
       run: |
         set -euo pipefail
         chmod +x ./build_kodi_addon.sh
         ./build_kodi_addon.sh arm64
+        ./build_kodi_addon.sh x86_64
 
-    - name: List Kodi addon artifact
-      run: ls -lh dist/service.faststrm-*-arm64.zip
+    - name: List Kodi addon artifacts
+      run: ls -lh dist/service.faststrm-*.zip
 
-    - name: Upload Kodi addon as artifact
+    - name: Upload Kodi addons as artifact
       uses: actions/upload-artifact@v7
       with:
         name: kodi-addon
-        path: dist/service.faststrm-*-arm64.zip
+        path: |
+          dist/service.faststrm-*-arm64.zip
+          dist/service.faststrm-*-x86_64.zip
 
   # ---- Job 5: 统一创建 Release 并上传所有产物 ----
   github-release:
