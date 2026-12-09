@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/wabisabi926/faststrm/refs/heads/go/frontend/public/logo.png" alt="Fast Strm Logo" width="200" height="200">
+  <img src="https://raw.githubusercontent.com/wabisabi926/faststrm/refs/heads/main/frontend/public/logo.png" alt="Fast Strm Logo" width="200" height="200">
 </div>
 
 # Fast Strm
