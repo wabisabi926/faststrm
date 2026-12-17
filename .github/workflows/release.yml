@@ -4,11 +4,19 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已有 tag（如 v1.5.13），用于手动验证发布/签名流程'
+        required: true
+        type: string
 
 env:
   REGISTRY: docker.io
   IMAGE_NAME: ${{ github.repository }}
   FNPACK_URL: https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64
+  # 手动触发时用输入 tag；tag 推送时沿用 github.ref_name
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
   # ---- Job -1: CI 前置校验（tag release 必须先过测试/lint/build）----
@@ -93,8 +101,8 @@ jobs:
     - name: Extract release notes
       id: notes
       run: |
-        VERSION="${GITHUB_REF_NAME#v}"
-        TAG="${GITHUB_REF_NAME}"
+        VERSION="${RELEASE_TAG#v}"
+        TAG="${RELEASE_TAG}"
         NOTES_CONTENT=""
 
         # 优先从 .changes 目录读取版本日志
@@ -160,8 +168,8 @@ jobs:
     - name: Update version from tag
       id: version
       run: |
-        VERSION="${GITHUB_REF_NAME#v}"
-        echo "Tag: ${{ github.ref_name }} -> Version: $VERSION"
+        VERSION="${RELEASE_TAG#v}"
+        echo "Tag: ${{ env.RELEASE_TAG }} -> Version: $VERSION"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         if [ -f frontend/package.json ]; then
           cd frontend
@@ -198,7 +206,7 @@ jobs:
         images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
         tags: |
           type=semver,pattern=v{{version}}
-          type=raw,value=${{ github.ref_name }}
+          type=raw,value=${{ env.RELEASE_TAG }}
           type=raw,value=latest
 
     - name: Build and push Docker image
@@ -212,7 +220,7 @@ jobs:
         cache-from: type=gha
         cache-to: type=gha,mode=max
         build-args: |
-          VERSION=${{ github.ref_name }}
+          VERSION=${{ env.RELEASE_TAG }}
           BUILD_DATE=${{ github.event.head_commit.timestamp }}
           GOPROXY=https://proxy.golang.org,direct
 
@@ -239,7 +247,7 @@ jobs:
         NODE_OPTIONS: --max-old-space-size=4096
       run: |
         set -euo pipefail
-        VERSION_CLEAN="${GITHUB_REF_NAME#v}"
+        VERSION_CLEAN="${RELEASE_TAG#v}"
         cd frontend
         npm ci
         node -e "const fs=require('fs'); const p='./package.json'; const pkg=JSON.parse(fs.readFileSync(p,'utf8')); pkg.version='$VERSION_CLEAN'; fs.writeFileSync(p, JSON.stringify(pkg,null,2)+'\n');"
@@ -288,7 +296,7 @@ jobs:
     - name: Build fNOS .fpk (all arches)
       env:
         GOPROXY: https://proxy.golang.org,direct
-        APP_VERSION: ${{ github.ref_name }}
+        APP_VERSION: ${{ env.RELEASE_TAG }}
         PUBLISH_DATE: ${{ steps.time.outputs.date }}
       run: |
         set -euo pipefail
@@ -343,7 +351,7 @@ jobs:
         NODE_OPTIONS: --max-old-space-size=4096
       run: |
         set -euo pipefail
-        VERSION_CLEAN="${GITHUB_REF_NAME#v}"
+        VERSION_CLEAN="${RELEASE_TAG#v}"
         cd frontend
         npm ci
         node -e "const fs=require('fs'); const p='./package.json'; const pkg=JSON.parse(fs.readFileSync(p,'utf8')); pkg.version='$VERSION_CLEAN'; fs.writeFileSync(p, JSON.stringify(pkg,null,2)+'\n');"
@@ -354,7 +362,7 @@ jobs:
     - name: Build Windows amd64 (zip with SPA + 默认 config)
       env:
         GOPROXY: https://proxy.golang.org,direct
-        APP_VERSION: ${{ github.ref_name }}
+        APP_VERSION: ${{ env.RELEASE_TAG }}
         PUBLISH_DATE: ${{ steps.time.outputs.date }}
       run: |
         set -euo pipefail
@@ -393,7 +401,7 @@ jobs:
     - name: Build Linux amd64
       env:
         GOPROXY: https://proxy.golang.org,direct
-        APP_VERSION: ${{ github.ref_name }}
+        APP_VERSION: ${{ env.RELEASE_TAG }}
         PUBLISH_DATE: ${{ steps.time.outputs.date }}
       run: |
         set -euo pipefail
@@ -410,7 +418,7 @@ jobs:
     - name: Build Linux arm64
       env:
         GOPROXY: https://proxy.golang.org,direct
-        APP_VERSION: ${{ github.ref_name }}
+        APP_VERSION: ${{ env.RELEASE_TAG }}
         PUBLISH_DATE: ${{ steps.time.outputs.date }}
       run: |
         set -euo pipefail
@@ -527,7 +535,7 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         set -euo pipefail
-        TAG="${{ github.ref_name }}"
+        TAG="${{ env.RELEASE_TAG }}"
         RELEASE_NOTES=""
         
         # 读取 release notes
