@@ -8,7 +8,7 @@ on:
 env:
   REGISTRY: docker.io
   IMAGE_NAME: ${{ github.repository }}
-  FNPACK_URL: https://static2.fnnas.com/fnpack/fnpack-1.2.1-linux-amd64
+  FNPACK_URL: https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64
 
 jobs:
   # ---- Job -1: CI 前置校验（tag release 必须先过测试/lint/build）----
@@ -258,9 +258,27 @@ jobs:
         set -euo pipefail
         mkdir -p "$HOME/.local/bin"
         curl -fSL --retry 3 "${{ env.FNPACK_URL }}" -o "$HOME/.local/bin/fnpack"
+        # 固定哈希：fnpack 1.3.4 linux-amd64
+        echo "f1c8579c161b4dea79cbe193343a32a52b238a77312c73ade7672880408a0269  $HOME/.local/bin/fnpack" | sha256sum -c -
         chmod +x "$HOME/.local/bin/fnpack"
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
         fnpack --version || fnpack help || true
+
+    - name: 导入飞牛开发者证书（应用中心签名）
+      env:
+        FNPACK_KEY: ${{ secrets.FNPACK_KEY }}
+        FNPACK_CRT: ${{ secrets.FNPACK_CRT }}
+      run: |
+        set -euo pipefail
+        if [ -z "$FNPACK_KEY" ] || [ -z "$FNPACK_CRT" ]; then
+          echo "缺少 FNPACK_KEY / FNPACK_CRT Secrets，无法生成签名包" >&2
+          exit 1
+        fi
+        printf '%s' "$FNPACK_KEY" > "$RUNNER_TEMP/developer.key"
+        printf '%s' "$FNPACK_CRT" > "$RUNNER_TEMP/developer.crt"
+        chmod 600 "$RUNNER_TEMP/developer.key"
+        fnpack cert import -key "$RUNNER_TEMP/developer.key" -crt "$RUNNER_TEMP/developer.crt"
+        fnpack cert status
 
     - name: Verify Go & fnpack
       run: |
@@ -276,6 +294,16 @@ jobs:
         set -euo pipefail
         chmod +x ./scripts/build-fnos.sh
         ./scripts/build-fnos.sh all
+
+    - name: 校验 fpk 已签名
+      run: |
+        set -euo pipefail
+        for f in dist/*.fpk; do
+          tar -tzf "$f" | grep -q '^META-INF/signature.json$' || { echo "缺少签名: $f" >&2; exit 1; }
+          tar -tzf "$f" | grep -q '^META-INF/checksums.json$' || { echo "缺少校验和: $f" >&2; exit 1; }
+          tar -tzf "$f" | grep -q '^META-INF/developer.crt$' || { echo "缺少开发者证书: $f" >&2; exit 1; }
+          echo "已签名: $f"
+        done
 
     - name: List dist artifacts
       run: ls -lh dist/
