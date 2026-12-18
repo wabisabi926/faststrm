@@ -183,7 +183,7 @@ func TestHandleLocalDirList_FnOS_DeniedPath(t *testing.T) {
 	// 模拟 fNOS 环境并启用严格路径
 	t.Setenv("TRIM_DATA_ACCESSIBLE_PATHS", "/allowed")
 	t.Setenv("TRIM_DATA_SHARE_PATHS", "")
-	t.Setenv("FASTSTRM_FNOS_STRICT_PATH", "1")
+	t.Setenv("FASTSTRM_FNOS_ALLOW_OUTSIDE_PATHS", "")
 
 	tmp := t.TempDir()
 	req := httptest.NewRequest("GET", "/?root="+tmp, nil)
@@ -210,9 +210,9 @@ func TestHandleLocalDirList_FnOS_AllowedPath(t *testing.T) {
 	}
 
 	tmp := t.TempDir()
-	t.Setenv("TRIM_DATA_ACCESSIBLE_PATHS", tmp)
+	t.Setenv("TRIM_DATA_ACCESSIBLE_PATHS", "")
 	t.Setenv("TRIM_DATA_SHARE_PATHS", "")
-	t.Setenv("FASTSTRM_FNOS_STRICT_PATH", "1")
+	t.Setenv("FNOS_APP_DATA_DIR", tmp)
 
 	req := httptest.NewRequest("GET", "/?root="+tmp, nil)
 	w := httptest.NewRecorder()

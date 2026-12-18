@@ -232,10 +232,10 @@ func HandleLocalDirList(deps DirectoryDeps) http.HandlerFunc {
 			return
 		}
 
-		// fNOS 环境下校验路径白名单
+		// fNOS 环境下校验路径白名单，并使用解析符号链接后的真实路径
 		if isFnOS {
-			allowedPaths := getAllowedPaths()
-			if !isPathAllowed(root, allowedPaths) {
+			validated, err := validateLocalPath(root, getAllowedPaths())
+			if err != nil {
 				httpx.WriteJson(w, http.StatusOK, map[string]any{
 					"code":    403,
 					"message": "无权限访问该目录，路径必须在允许的范围内",
@@ -243,6 +243,7 @@ func HandleLocalDirList(deps DirectoryDeps) http.HandlerFunc {
 				})
 				return
 			}
+			root = validated
 		}
 
 		cleaned := filepath.Clean(root)
@@ -351,10 +352,10 @@ func HandleLocalDirListChildren(deps DirectoryDeps) http.HandlerFunc {
 			return
 		}
 
-		// fNOS 环境下校验路径白名单
+		// fNOS 环境下校验路径白名单，并使用解析符号链接后的真实路径
 		if detectFnOS() {
-			allowedPaths := getAllowedPaths()
-			if !isPathAllowed(req.TargetPath, allowedPaths) {
+			validated, err := validateLocalPath(req.TargetPath, getAllowedPaths())
+			if err != nil {
 				httpx.WriteJson(w, http.StatusOK, map[string]any{
 					"code":    403,
 					"message": "无权限访问该目录",
@@ -362,6 +363,7 @@ func HandleLocalDirListChildren(deps DirectoryDeps) http.HandlerFunc {
 				})
 				return
 			}
+			req.TargetPath = validated
 		}
 
 		// 检查路径是否存在
@@ -437,32 +439,24 @@ func getAllowedPaths() []string {
 			paths = append(paths, p)
 		}
 	}
-	return paths
+	return canonicalAllowedRoots(paths)
 }
 
-// isPathAllowed 检查路径是否在允许的白名单目录内
-// 说明：fNOS 环境下默认采用"宽松模式"——只打 warning 日志不拦截，避免 manifest 未声明共享路径时
-// 用户完全无法浏览媒体目录。若需严格限制，请在环境变量中设置 FASTSTRM_FNOS_STRICT_PATH=1。
-// 非 fNOS 环境直接放行。
+// isPathAllowed 检查路径是否在允许的白名单目录内。
+// fNOS 下默认严格拦截；仅在显式设置 FASTSTRM_FNOS_ALLOW_OUTSIDE_PATHS=1
+// 时放宽（仅供排障，不应在生产使用）。非 fNOS 环境保留原有宽松行为。
 func isPathAllowed(targetPath string, allowedPaths []string) bool {
 	if !detectFnOS() {
 		return true
 	}
-	if os.Getenv("FASTSTRM_FNOS_STRICT_PATH") != "1" {
+	if os.Getenv("FASTSTRM_FNOS_ALLOW_OUTSIDE_PATHS") == "1" {
 		return true
 	}
-	cleanPath := filepath.Clean(targetPath)
-	for _, ap := range allowedPaths {
-		ap = strings.TrimSpace(filepath.Clean(ap))
-		if ap == "" {
-			continue
-		}
-		if cleanPath == ap || strings.HasPrefix(cleanPath, ap+string(os.PathSeparator)) {
-			return true
-		}
+	if _, err := validateLocalPath(targetPath, allowedPaths); err != nil {
+		fmt.Printf("[WARN] fNOS strict path denied: %q err=%v allowed=%v\n", targetPath, err, allowedPaths)
+		return false
 	}
-	fmt.Printf("[WARN] fNOS strict path mode: %q not in allowed paths %v\n", cleanPath, allowedPaths)
-	return false
+	return true
 }
 
 // defaultRoots 返回可用根路径列表

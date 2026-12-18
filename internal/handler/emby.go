@@ -884,6 +884,19 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 					if pathMappingsJSON, err := json.Marshal(body.LifeMonitor.PathMappings); err == nil {
 						var mappings []model.MonitorPathMapping
 						if err := json.Unmarshal(pathMappingsJSON, &mappings); err == nil {
+							// fNOS：用户配置的本地映射目录不得超出飞牛授权范围。
+							if detectFnOS() {
+								for _, m := range mappings {
+									localPath := strings.TrimSpace(m.LocalPath)
+									if localPath == "" {
+										continue
+									}
+									if _, verr := validateWritablePath(localPath, getAllowedPaths()); verr != nil {
+										badRequestMsg = "本地映射目录不在飞牛授权目录内: " + verr.Error()
+										return fmt.Errorf("%s", badRequestMsg)
+									}
+								}
+							}
 							lm.PathMappings = mappings
 						}
 					}

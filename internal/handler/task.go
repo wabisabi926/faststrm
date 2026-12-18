@@ -600,6 +600,19 @@ func HandleUpsertTask(deps TaskHandlerDeps, isUpdate bool) http.HandlerFunc {
 			httpx.WriteJson(w, code, map[string]string{"error": msg})
 			return
 		}
+		// fNOS：任务输出目录不得超出飞牛授权卷或已有任务目录。
+		if detectFnOS() && strings.TrimSpace(t.TargetPath) != "" {
+			roots := append([]string{}, getAllowedPaths()...)
+			for _, old := range list {
+				if strings.TrimSpace(old.TargetPath) != "" {
+					roots = append(roots, old.TargetPath)
+				}
+			}
+			if _, err := validateWritablePath(t.TargetPath, roots); err != nil {
+				httpx.WriteJson(w, http.StatusForbidden, map[string]string{"error": "本地目标路径不在飞牛授权目录内: " + err.Error()})
+				return
+			}
+		}
 		if err := deps.TasksStore.UpsertTask(t); err != nil {
 			logger.S().Errorf("[UpsertTask] save %s: %v", t.ID, err)
 			httpx.WriteJson(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

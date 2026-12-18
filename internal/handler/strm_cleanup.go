@@ -574,9 +574,17 @@ func validateCleanupRoot(localPath string, roots []string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("localPath 无效: %w", err)
 	}
+	realRoot, err := filepath.EvalSymlinks(absRoot)
+	if err != nil {
+		return "", fmt.Errorf("localPath 不可访问: %w", err)
+	}
 	for _, root := range roots {
-		if pathWithinRoot(root, absRoot) {
-			return absRoot, nil
+		realAllowed, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			continue
+		}
+		if pathWithinRoot(realAllowed, realRoot) {
+			return realRoot, nil
 		}
 	}
 	return "", fmt.Errorf("localPath 不在已配置的清理映射内: %s", localPath)

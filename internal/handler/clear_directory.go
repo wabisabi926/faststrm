@@ -104,19 +104,23 @@ func hasDotDotSegment(path string) bool {
 
 // resolveClearDirAllowedRoot 只允许任务输出目录或监控映射根目录（及其子目录）。
 func resolveClearDirAllowedRoot(target string, allowedRoots func() []string) (string, error) {
+	realTarget, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return "", newClearDirError(http.StatusBadRequest, "targetPath 不可访问")
+	}
+	if isSystemPath(realTarget) {
+		return "", newClearDirError(http.StatusForbidden, "系统目录不可清理")
+	}
+
 	allowedRoot := ""
 	if allowedRoots != nil {
-		for _, root := range allowedRoots() {
-			root = strings.TrimSpace(root)
-			if root == "" {
-				continue
-			}
-			absRoot, err := filepath.Abs(root)
+		for _, root := range canonicalAllowedRoots(allowedRoots()) {
+			realRoot, err := filepath.EvalSymlinks(root)
 			if err != nil {
 				continue
 			}
-			if pathWithinRoot(absRoot, target) && len(absRoot) > len(allowedRoot) {
-				allowedRoot = absRoot
+			if pathWithinRoot(realRoot, realTarget) && len(realRoot) > len(allowedRoot) {
+				allowedRoot = realRoot
 			}
 		}
 	}
@@ -195,6 +199,13 @@ func HandleClearDir(deps ClearDeps) http.HandlerFunc {
 			writeClearDirError(w, err)
 			return
 		}
+		// 使用解析符号链接后的真实路径，防止通过软链越出允许根。
+		realTarget, err := filepath.EvalSymlinks(targetPath)
+		if err != nil {
+			writeClearDirError(w, newClearDirError(http.StatusBadRequest, "targetPath 不可访问"))
+			return
+		}
+		targetPath = realTarget
 		allowedRoot, err := resolveClearDirAllowedRoot(targetPath, deps.AllowedRoots)
 		if err != nil {
 			writeClearDirError(w, err)

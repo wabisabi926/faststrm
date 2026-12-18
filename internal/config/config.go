@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/wabisabi926/faststrm/internal/model"
@@ -130,7 +131,7 @@ func Load(paths AppConfigPaths) (*AppConfig, error) {
 		Settings: settings,
 		Admin:    admin,
 		Server: ServerConfig{
-			Host: getEnv("SERVER_HOST", "0.0.0.0"),
+			Host: normalizeServerHost(getEnv("SERVER_HOST", "0.0.0.0")),
 			Port: getEnvInt("SERVER_PORT", 8090), // Go 后端默认 8090
 			Mode: getEnv("APP_ENV", "prod"),
 		},
@@ -615,6 +616,28 @@ func getEnv(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// isFnOSRuntime 判断是否运行在飞牛 fnOS 应用环境。
+// 用 TRIM_ 注入变量判断，不依赖命令行参数或调用方声明。
+func isFnOSRuntime() bool {
+	return os.Getenv("TRIM_APPNAME") != "" ||
+		os.Getenv("TRIM_APPDEST") != "" ||
+		os.Getenv("TRIM_PKGVAR") != ""
+}
+
+// normalizeServerHost 在 fNOS 运行时禁止 IPv6 通配监听，避免公网 IPv6 暴露。
+// 空值、::、[::] 一律退回 IPv4 通配；其他显式地址（含 127.0.0.1）保持不变。
+func normalizeServerHost(host string) string {
+	if !isFnOSRuntime() {
+		return host
+	}
+	switch strings.TrimSpace(host) {
+	case "", "::", "[::]":
+		return "0.0.0.0"
+	default:
+		return host
+	}
 }
 
 func getEnvInt(key string, def int) int {
