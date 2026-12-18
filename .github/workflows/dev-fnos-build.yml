@@ -46,7 +46,7 @@ jobs:
         set -euo pipefail
         SHORT_SHA="${GITHUB_SHA::7}"
         # 高于当前正式版 1.5.15，且符合飞牛 manifest 版本格式
-        VERSION="1.5.16-dev.${SHORT_SHA}"
+        VERSION="1.5.16-dev-${SHORT_SHA}"
         echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
         echo "Dev version: ${VERSION}"
 
@@ -100,7 +100,10 @@ jobs:
     - name: 校验签名与生成校验和
       run: |
         set -euo pipefail
+        ls -lh dist/
         for f in dist/*.fpk; do
+          echo "--- tar META-INF: $f"
+          tar -tzf "$f" | grep '^META-INF/' || true
           tar -tzf "$f" | grep -q '^META-INF/signature.json$' || { echo "缺少签名: $f" >&2; exit 1; }
           tar -tzf "$f" | grep -q '^META-INF/checksums.json$' || { echo "缺少校验和: $f" >&2; exit 1; }
           tar -tzf "$f" | grep -q '^META-INF/developer.crt$' || { echo "缺少开发者证书: $f" >&2; exit 1; }

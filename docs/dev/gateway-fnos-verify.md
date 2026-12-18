@@ -9,8 +9,8 @@
 - 工作流：`.github/workflows/dev-fnos-build.yml`
 - 触发：push 到 `dev` 且改动命中 `FNOS/**`、`cmd/**`、`internal/**`、`pkg/**`、`frontend/**`、`scripts/build-fnos.sh` 或工作流自身；也可在 Actions 页面手动 `Run workflow`
 - 产物：
-  - `faststrm-amd64-1.5.16-dev.<sha7>.fpk`
-  - `faststrm-arm64-1.5.16-dev.<sha7>.fpk`
+  - `faststrm-amd64-1.5.16-dev-<sha7>.fpk`
+  - `faststrm-arm64-1.5.16-dev-<sha7>.fpk`
   - `SHA256SUMS-dev.txt`
 - Actions artifact 名：`faststrm-fnos-dev-<40位sha>`，保留 14 天
 - 该工作流不创建 GitHub Release、不推 Docker、不动 tag
@@ -24,7 +24,7 @@ sha256sum -c SHA256SUMS-dev.txt
 ## 2. 安装到飞牛测试机
 
 1. 在应用中心安装对应架构的 `.fpk`（amd64 或 arm64）。
-2. 确认版本显示为 `1.5.16-dev.<sha7>`。
+2. 确认版本显示为 `1.5.16-dev-<sha7>`。
 3. 确认应用状态为运行中；桌面默认入口仍是旧的 8090 入口，这是预期的，先不要切换。
 
 ## 3. 自动检查（root）
