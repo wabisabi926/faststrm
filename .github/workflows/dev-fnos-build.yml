@@ -44,11 +44,10 @@ jobs:
       id: version
       run: |
         set -euo pipefail
-        SHORT_SHA="${GITHUB_SHA::7}"
-        # 高于当前正式版 1.5.15，且符合飞牛 manifest 版本格式
-        VERSION="1.5.16-dev-${SHORT_SHA}"
+        # 测试包使用高于当前正式版 1.5.15 的纯数字版本，避免 fnpack 对预发布版本号的兼容问题
+        VERSION="1.5.99"
         echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-        echo "Dev version: ${VERSION}"
+        echo "Dev version: ${VERSION} (commit ${GITHUB_SHA::7})"
 
     - name: Build frontend SPA (Vite) 并嵌入 Go embed
       env:
