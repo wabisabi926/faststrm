@@ -531,6 +531,24 @@ func validateTaskTarget(t task.Task, existing []task.Task) (int, string) {
 	return 0, ""
 }
 
+// validateTaskTargetFnOS 校验 fNOS 下任务目标目录不得超出飞牛授权范围。
+// 独立成函数以降低 HandleUpsertTask 圈复杂度，并复用已有任务目录作为允许根。
+func validateTaskTargetFnOS(t task.Task, existing []task.Task) (int, string) {
+	if !detectFnOS() || strings.TrimSpace(t.TargetPath) == "" {
+		return 0, ""
+	}
+	roots := append([]string{}, getAllowedPaths()...)
+	for _, old := range existing {
+		if strings.TrimSpace(old.TargetPath) != "" {
+			roots = append(roots, old.TargetPath)
+		}
+	}
+	if _, err := validateWritablePath(t.TargetPath, roots); err != nil {
+		return http.StatusForbidden, "本地目标路径不在飞牛授权目录内: " + err.Error()
+	}
+	return 0, ""
+}
+
 // HandleUpsertTask POST /api/task 创建新任务；PUT /api/task 更新任务
 func HandleUpsertTask(deps TaskHandlerDeps, isUpdate bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -601,17 +619,9 @@ func HandleUpsertTask(deps TaskHandlerDeps, isUpdate bool) http.HandlerFunc {
 			return
 		}
 		// fNOS：任务输出目录不得超出飞牛授权卷或已有任务目录。
-		if detectFnOS() && strings.TrimSpace(t.TargetPath) != "" {
-			roots := append([]string{}, getAllowedPaths()...)
-			for _, old := range list {
-				if strings.TrimSpace(old.TargetPath) != "" {
-					roots = append(roots, old.TargetPath)
-				}
-			}
-			if _, err := validateWritablePath(t.TargetPath, roots); err != nil {
-				httpx.WriteJson(w, http.StatusForbidden, map[string]string{"error": "本地目标路径不在飞牛授权目录内: " + err.Error()})
-				return
-			}
+		if code, msg := validateTaskTargetFnOS(t, list); code != 0 {
+			httpx.WriteJson(w, code, map[string]string{"error": msg})
+			return
 		}
 		if err := deps.TasksStore.UpsertTask(t); err != nil {
 			logger.S().Errorf("[UpsertTask] save %s: %v", t.ID, err)

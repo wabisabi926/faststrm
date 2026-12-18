@@ -439,6 +439,15 @@ func getAllowedPaths() []string {
 			paths = append(paths, p)
 		}
 	}
+	// 应用自有目录也属于允许范围：用户未授权共享卷时，至少能浏览自己的配置/数据目录。
+	if detectFnOS() {
+		paths = append(paths,
+			os.Getenv("FNOS_APP_DATA_DIR"),
+			os.Getenv("FNOS_APP_CONFIG_DIR"),
+			os.Getenv("TRIM_PKGVAR"),
+			"/app_data/faststrm",
+		)
+	}
 	return canonicalAllowedRoots(paths)
 }
 

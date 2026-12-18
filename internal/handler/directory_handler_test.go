@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -202,13 +201,7 @@ func TestHandleLocalDirList_FnOS_DeniedPath(t *testing.T) {
 }
 
 func TestHandleLocalDirList_FnOS_AllowedPath(t *testing.T) {
-	// fNOS 环境但路径在白名单中
-	// getAllowedPaths() 使用 ":" 作为分隔符，Windows 路径 "C:\..." 中的冒号会破坏解析
-	// fNOS 是 Linux 专属功能，此测试仅在 Linux 上运行
-	if runtime.GOOS != "linux" {
-		t.Skip("fNOS path whitelist uses ':' separator, not compatible with Windows drive letters")
-	}
-
+	// fNOS 环境下应用自有目录属于允许范围（无需 TRIM_DATA_* 共享卷）。
 	tmp := t.TempDir()
 	t.Setenv("TRIM_DATA_ACCESSIBLE_PATHS", "")
 	t.Setenv("TRIM_DATA_SHARE_PATHS", "")
