@@ -921,6 +921,51 @@ func FormatDeletedSeriesNotification(item *ItemDetail, episodes []ItemDetail) st
 	return notify.FormatMessage("🗑️ Emby 媒体删除通知", content, metadata)
 }
 
+// clientRedundantStopwords 客户端名拆词后需忽略的通用词。
+// 这些词不携带平台/设备信息，参与匹配会造成误伤（如 Redmi Note 13 Pro + Emby for Android 命中 pro）。
+var clientRedundantStopwords = map[string]bool{
+	"for": true, "the": true, "of": true, "and": true, "with": true,
+	"emby": true, "next": true, "gen": true, "pro": true, "plus": true,
+	"max": true, "lite": true, "hd": true, "tv": true, "app": true,
+}
+
+// clientTokenAliases 客户端关键词 → 等价设备关键词的别名表（可扩展）。
+// 例如 Emby for tvOS 与设备名 Apple TV 属于同一平台，命中后省略客户端。
+var clientTokenAliases = map[string][]string{
+	"tvos": {"apple tv"},
+}
+
+// shouldShowClient 判断播放通知设备行是否追加 "(客户端)"。
+// 规则：客户端为空 → 不显示；设备名为空 → 保留客户端作为唯一信息；
+// 否则将客户端名拆词（去停用词、跳过过短词），任一有效词或其别名出现在设备名中，
+// 即认为客户端与设备名语义重复，省略客户端（如 Kodi (LibreELEC) + Emby for Kodi Next Gen）。
+func shouldShowClient(deviceName, client string) bool {
+	client = strings.TrimSpace(client)
+	if client == "" {
+		return false
+	}
+	deviceName = strings.TrimSpace(deviceName)
+	if deviceName == "" {
+		return true
+	}
+	lowerDevice := strings.ToLower(deviceName)
+	for _, token := range strings.Fields(strings.ToLower(client)) {
+		token = strings.Trim(token, "()[]{},./\\-_+")
+		if len(token) < 3 || clientRedundantStopwords[token] {
+			continue
+		}
+		if strings.Contains(lowerDevice, token) {
+			return false
+		}
+		for _, alias := range clientTokenAliases[token] {
+			if alias != "" && strings.Contains(lowerDevice, alias) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // FormatPlaybackNotification 格式化播放通知（完全复刻 QMS formatPlaybackNotificationContent + createPlaybackNotification）
 // 文案：中文冒号（用户/设备/电视剧/季集/播放进度/时长/简介），设备行无条件显示
 // 观看时长：对齐 QMS —— 作为 metadata 独立字段，仅 playback.stop 事件且 position>0 时显示
@@ -939,8 +984,9 @@ func FormatPlaybackNotification(event string, item *ItemDetail, user *UserInfo, 
 	fmt.Fprintf(&sb, "👤 用户：%s\n", userName)
 
 	// 设备信息（对齐 QMS：设备：xxx (客户端)，无条件显示；加 📱 图标）
+	// 客户端与设备名语义重复时省略客户端括号（如 Kodi (LibreELEC) + Emby for Kodi Next Gen）
 	fmt.Fprintf(&sb, "📱 设备：%s", orDefault(deviceName, "未知"))
-	if client != "" {
+	if shouldShowClient(deviceName, client) {
 		fmt.Fprintf(&sb, " (%s)", client)
 	}
 	sb.WriteString("\n")

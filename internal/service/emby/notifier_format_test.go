@@ -432,3 +432,64 @@ func TestFormatPlaybackNotification_OverviewBlankLineWithoutProgress(t *testing.
 		t.Errorf("不应出现连续空行，实际 %s", out)
 	}
 }
+
+// TestShouldShowClient_RedundantClientOmitted 验证客户端与设备名语义重复时省略客户端括号
+func TestShouldShowClient_RedundantClientOmitted(t *testing.T) {
+	cases := []struct {
+		name       string
+		deviceName string
+		client     string
+		want       bool
+	}{
+		// Kodi 系：Emby for Kodi Next Gen 的唯一有效词 Kodi 命中设备名
+		{"Kodi LibreELEC", "Kodi (LibreELEC)", "Emby for Kodi Next Gen", false},
+		{"Kodi CoreELEC", "Kodi (CoreELEC)", "Emby for Kodi Next Gen", false},
+		{"Kodi Android", "Kodi (Android)", "Emby for Kodi", false},
+		// Android TV 设备名含 Android
+		{"SHIELD Android TV", "SHIELD Android TV", "Emby for Android TV", false},
+		// Apple TV + tvOS 别名表
+		{"Apple TV tvOS", "Apple TV", "Emby for tvOS", false},
+		{"客厅的 Apple TV tvOS", "客厅的 Apple TV", "Emby for tvOS", false},
+		// 不应省略的情况
+		{"iPhone iOS", "iPhone", "Emby for iOS", true},
+		{"iPad Infuse", "iPad", "Infuse", true},
+		{"Android 型号", "Pixel 8 Pro", "Emby for Android", true},
+		{"Android TV 无重合词", "Chromecast with Google TV", "Emby for Android TV", true},
+		{"桌面版 Emby Theater", "DESKTOP-8K3J2L", "Emby Theater", true},
+		{"Emby Web", "Chrome", "Emby Web", true},
+		{"设备名含 Pro 不误伤", "Redmi Note 13 Pro", "Emby for Android", true},
+		// 边界：客户端为空不显示；设备名为空保留客户端
+		{"空客户端", "Kodi (LibreELEC)", "", false},
+		{"空设备名", "", "Emby for Android TV", true},
+		{"全空", "", "", false},
+	}
+	for _, c := range cases {
+		if got := shouldShowClient(c.deviceName, c.client); got != c.want {
+			t.Errorf("%s: shouldShowClient(%q, %q) = %v, 期望 %v", c.name, c.deviceName, c.client, got, c.want)
+		}
+	}
+}
+
+// TestFormatPlaybackNotification_DeviceLineDedup 验证设备行拼接结果
+func TestFormatPlaybackNotification_DeviceLineDedup(t *testing.T) {
+	item := &ItemDetail{Name: "杯雪·一战成名", Type: "Movie"}
+	user := &UserInfo{Name: "wabisabi926"}
+
+	out := FormatPlaybackNotification("playback.stop", item, user, "Kodi (LibreELEC)", "Emby for Kodi Next Gen", 0, true, false)
+	if !strings.Contains(out, "📱 设备：Kodi (LibreELEC)\n") {
+		t.Errorf("Kodi 设备行应为 📱 设备：Kodi (LibreELEC), 实际 %s", out)
+	}
+	if strings.Contains(out, "Emby for Kodi Next Gen") {
+		t.Errorf("Kodi 通知不应再显示 Emby for Kodi Next Gen, 实际 %s", out)
+	}
+
+	out2 := FormatPlaybackNotification("playback.start", item, user, "Apple TV", "Emby for tvOS", 0, true, false)
+	if !strings.Contains(out2, "📱 设备：Apple TV\n") {
+		t.Errorf("Apple TV 设备行应为 📱 设备：Apple TV, 实际 %s", out2)
+	}
+
+	out3 := FormatPlaybackNotification("playback.pause", item, user, "iPhone", "Emby for iOS", 0, true, false)
+	if !strings.Contains(out3, "📱 设备：iPhone (Emby for iOS)") {
+		t.Errorf("iPhone 设备行应保留客户端, 实际 %s", out3)
+	}
+}
