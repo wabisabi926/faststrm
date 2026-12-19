@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -456,9 +458,25 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		embyProxyManager.SetExternalPlayers(initSettings.Emby.ExternalPlayerEnabled)
 	}
 
+	// ==================== 主 HTTP 监听 ====================
+	// 默认通配监听显式走 tcp4，避免任何环境变量/库行为导致绑定 [::]:8090。
+	var mainSrv *http.Server
+	var mainLn net.Listener
+	if shouldUseIPv4Listener(cfg.Server.Host) {
+		var lerr error
+		mainSrv, mainLn, lerr = newIPv4HTTPServer(cfg.Server.Host, cfg.Server.Port, server)
+		if lerr != nil {
+			return lerr
+		}
+		logger.S().Infof("[HTTP] listening on tcp4 %s", mainLn.Addr().String())
+	}
+
 	// 优雅退出：停止接入与后台组件，取消并等待运行中任务。
 	setShutdownFn(func(ctx context.Context) error {
 		logger.S().Info("[Shutdown] 收到退出请求，开始排空...")
+		if mainSrv != nil {
+			_ = mainSrv.Shutdown(ctx)
+		}
 
 		// go-zero 的 Stop() 只关闭日志；HTTP 优雅停服由其 shutdown 监听器完成
 		// （Unix 生效，Windows 为 no-op，进程退出时由系统关闭监听）。
@@ -482,6 +500,12 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		return errors.Join(errs...)
 	})
 
+	if mainSrv != nil {
+		if err := mainSrv.Serve(mainLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	}
 	server.Start()
 	return nil
 }
