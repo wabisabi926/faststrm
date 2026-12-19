@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,6 +46,16 @@ func NewManager() *Manager {
 	return &Manager{}
 }
 
+// proxyListenHost 规范化反代监听地址：空/0.0.0.0 强制走 tcp4，
+// 避免 Go 在 Linux 上把通配地址解析为 IPv6 双栈 [::]。
+func proxyListenHost(host string) (string, string) {
+	h := strings.TrimSpace(host)
+	if h == "" || h == "0.0.0.0" {
+		return "0.0.0.0", "tcp4"
+	}
+	return h, "tcp"
+}
+
 // Start 在 host:port 启动反代，embyURL 为上游 Emby 源地址。
 // 幂等：如果已经在运行且地址 + embyURL 完全一致，直接返回 nil。
 // 否则先 Stop 旧 server 再启动新的。
@@ -56,7 +68,8 @@ func (m *Manager) Start(host string, port int, embyURL string, forceProxyUaToken
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	wantAddr := fmt.Sprintf("%s:%d", host, port)
+	host, network := proxyListenHost(host)
+	wantAddr := net.JoinHostPort(host, strconv.Itoa(port))
 
 	// 幂等：同地址 + 同 embyURL 直接返回
 	if m.server != nil && m.addr == wantAddr && m.embyURL == embyURL {
@@ -87,13 +100,12 @@ func (m *Manager) Start(host string, port int, embyURL string, forceProxyUaToken
 	proxy.SetExternalPlayers(m.externalPlayerEnabled)
 	proxy.SetInternalStrmHandler(m.internalStrm)
 
-	// 同步预检测端口是否可用（避免异步 ListenAndServe 失败但 Start 已返回 nil）
-	ln, err := net.Listen("tcp", wantAddr)
+	// 直接绑定 listener：通配地址强制 tcp4，避免 Go 将 0.0.0.0 解析成双栈 [::]。
+	ln, err := net.Listen(network, wantAddr)
 	if err != nil {
 		journal.Warn("proxy", "反代端口不可用", map[string]any{"addr": wantAddr, "error": err.Error()})
 		return fmt.Errorf("bind %s: %w", wantAddr, err)
 	}
-	_ = ln.Close() // 仅检测，立即释放；ListenAndServe 会重新绑定
 
 	srv := &http.Server{
 		Addr:         wantAddr,
@@ -114,7 +126,7 @@ func (m *Manager) Start(host string, port int, embyURL string, forceProxyUaToken
 	go func() {
 		logger.S().Infof("[EmbyProxy] 启动中: %s → %s", wantAddr, embyURL)
 		logger.S().Infof("[EmbyProxy] 反代策略：STRM 源一律强制 DirectPlay（含浏览器，禁止转码；STRM 端点代理 UA: %v）", uaTokens)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			logger.S().Warnf("[EmbyProxy] 监听 %s 出错: %v", wantAddr, err)
 		}
 		logger.S().Infof("[EmbyProxy] 已停止: %s", wantAddr)
