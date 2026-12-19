@@ -9,6 +9,7 @@ import { Check, ChevronDown, Server, XCircle } from "lucide-react";
 import { LocalDirectoryTreeDialog } from "@/pages/task/components/LocalDirectoryTreeDialog";
 import { DirectoryTreeDialog } from "@/pages/task/components/DirectoryTreeDialog";
 import { useEmbySettings } from "./emby-notify/useEmbySettings";
+import { getWebhookOrigin } from "@/lib/appBase";
 import { ConnectionSection } from "./emby-notify/ConnectionSection";
 import { NotifySettingsSection } from "./emby-notify/NotifySettingsSection";
 import { RefreshSettingsSection } from "./emby-notify/RefreshSettingsSection";
@@ -59,7 +60,7 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
   // FastStrm 是纯浏览器 SPA，无 SSR：组件渲染时 window 永远存在，
   // 直接用 location.origin 跟随当前访问端口（开发 5173 / 生产 8090 都正确）。
   const webhookAuth = (settings.webhookAuth || "").trim();
-  const webhookUrl = `${window.location.origin}/api/emby/webhook${
+  const webhookUrl = `${getWebhookOrigin()}/api/emby/webhook${
     webhookAuth ? `?auth=${encodeURIComponent(webhookAuth)}` : ""
   }`;
 

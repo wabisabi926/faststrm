@@ -2,7 +2,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // 生产构建使用相对资源路径，由 Go 服务按入口注入 <base href>：
+  // 根路径入口注入 "/"，飞牛统一网关入口注入 "/app/faststrm/"。
+  base: command === "build" ? "./" : "/",
   plugins: [react()],
   resolve: {
     alias: {
@@ -26,4 +29,4 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
   },
-});
+}));

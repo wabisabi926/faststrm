@@ -146,6 +146,10 @@ start_process() {
     # 安全：无条件只监听 IPv4 通配地址，不继承外部 SERVER_HOST，绝不绑定 IPv6。
     # 如未来确需 IPv6，必须新增用户显式开启的 UI 开关并写清风险。
     export SERVER_HOST="0.0.0.0"
+    # 统一网关入口：仅当飞牛注入 TRIM_APPDEST 时启用；Socket 必须位于目标目录下。
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        export FASTSTRM_GATEWAY_SOCKET="${TRIM_APPDEST}/app.sock"
+    fi
 
     STD_LOG="${FASTSTRM_LOGS_DIR}/app.out.log"
     ERR_LOG="${FASTSTRM_LOGS_DIR}/app.err.log"

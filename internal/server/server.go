@@ -471,12 +471,27 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		logger.S().Infof("[HTTP] listening on tcp4 %s", mainLn.Addr().String())
 	}
 
+	// ==================== 飞牛统一网关（可选 Unix Socket） ====================
+	// 仅 FNOS 包设置 FASTSTRM_GATEWAY_SOCKET；8090/8097 仍保持独立监听。
+	gatewaySocketPath := strings.TrimSpace(os.Getenv("FASTSTRM_GATEWAY_SOCKET"))
+	var gatewaySrv *http.Server
+	if gatewaySocketPath != "" {
+		srv, gerr := startGatewaySocket(gatewaySocketPath, server)
+		if gerr != nil {
+			logger.S().Warnf("[Gateway] 启动失败，忽略网关入口: %v", gerr)
+		} else {
+			gatewaySrv = srv
+			logger.S().Infof("[Gateway] listening on unix:%s (prefix %s)", gatewaySocketPath, gatewayPrefix)
+		}
+	}
+	defer stopGatewaySocket(gatewaySrv, gatewaySocketPath)
 	// 优雅退出：停止接入与后台组件，取消并等待运行中任务。
 	setShutdownFn(func(ctx context.Context) error {
 		logger.S().Info("[Shutdown] 收到退出请求，开始排空...")
 		if mainSrv != nil {
 			_ = mainSrv.Shutdown(ctx)
 		}
+		stopGatewaySocket(gatewaySrv, gatewaySocketPath)
 
 		// go-zero 的 Stop() 只关闭日志；HTTP 优雅停服由其 shutdown 监听器完成
 		// （Unix 生效，Windows 为 no-op，进程退出时由系统关闭监听）。

@@ -1,9 +1,10 @@
 import axios from 'axios';
+import { getAppBasePath, withAppBase } from './appBase';
 
 // 供 catch (e) 块内调用 axios.isAxiosError(e) 做类型守卫
 export { axios };
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+const API_BASE_URL = import.meta.env.VITE_API_URL || getAppBasePath();
 
 function getToken(): string | null {
   return localStorage.getItem('auth-token');
@@ -75,7 +76,7 @@ axiosInstance.interceptors.response.use(
     if (error.response?.status === 401 && !url.includes('/api/auth/')) {
       clearToken();
       clearUsername();
-      window.location.href = '/login';
+      window.location.href = withAppBase('/login');
     }
     return Promise.reject(error);
   }

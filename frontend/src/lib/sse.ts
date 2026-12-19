@@ -4,6 +4,7 @@
 // EventSource 断线由浏览器自动重连；重连后服务端会重放该任务缓冲的历史帧。
 
 import { useEffect, useRef, useState } from "react";
+import { withAppBase } from "./appBase";
 
 export interface TaskProgressEvent {
   event: "progress";
@@ -78,9 +79,11 @@ export function useTaskEventStream(
   useEffect(() => {
     if (taskId === undefined) return;
 
-    const url = taskId
-      ? `/api/events/stream?taskId=${encodeURIComponent(taskId)}`
-      : "/api/events/stream";
+    const url = withAppBase(
+      taskId
+        ? `/api/events/stream?taskId=${encodeURIComponent(taskId)}`
+        : "/api/events/stream"
+    );
     const es = new EventSource(url);
 
     es.onopen = () => setConnected(true);

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"embed"
 	"io/fs"
 	"net/http"
@@ -17,10 +18,45 @@ func init() {
 	spaSub, _ = fs.Sub(spaFS, "spa")
 }
 
+type gatewayBaseKey struct{}
+
+// WithGatewayBase 标记请求来自统一网关入口，并注入网关 base 路径（如 /app/faststrm/）。
+func WithGatewayBase(ctx context.Context, base string) context.Context {
+	return context.WithValue(ctx, gatewayBaseKey{}, base)
+}
+
+func gatewayBaseFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	v, _ := ctx.Value(gatewayBaseKey{}).(string)
+	if v == "" {
+		return ""
+	}
+	if !strings.HasPrefix(v, "/") {
+		v = "/" + v
+	}
+	if !strings.HasSuffix(v, "/") {
+		v += "/"
+	}
+	return v
+}
+
+func injectBaseHref(html, baseHref string) string {
+	if baseHref == "" {
+		return html
+	}
+	return strings.Replace(html, "<head>", `<head><base href="`+baseHref+`">`, 1)
+}
+
 // SPAHandler 返回 Vite 构建的 React SPA。
 // 直接从 embed.FS 查找文件，未命中则回退到 index.html。
 func SPAHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		baseHref := gatewayBaseFromContext(r.Context())
+		if baseHref == "" {
+			baseHref = "/"
+		}
 		// 未匹配的 API 不能回退到 index.html：播放器/前端拿到 200 HTML
 		// 会把“接口不存在”误判成成功，排查时非常隐蔽。
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" {
@@ -35,6 +71,9 @@ func SPAHandler() http.HandlerFunc {
 
 		// 尝试从 embed.FS 读取文件
 		if data, err := fs.ReadFile(spaSub, cleanPath); err == nil {
+			if cleanPath == "index.html" {
+				data = []byte(injectBaseHref(string(data), baseHref))
+			}
 			w.Header().Set("Content-Type", contentType(cleanPath))
 			// index.html 始终不缓存，确保 SPA 入口点始终获取最新版本
 			if cleanPath == "index.html" {
@@ -54,6 +93,7 @@ func SPAHandler() http.HandlerFunc {
 
 		// SPA fallback：所有不匹配的路径返回 index.html
 		indexHTML, _ := fs.ReadFile(spaSub, "index.html")
+		indexHTML = []byte(injectBaseHref(string(indexHTML), baseHref))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 		w.WriteHeader(http.StatusOK)

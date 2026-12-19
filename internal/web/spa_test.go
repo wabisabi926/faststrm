@@ -7,6 +7,25 @@ import (
 	"testing"
 )
 
+func TestSPAHandlerRootInjectsRootBase(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/login", nil)
+	SPAHandler()(rec, req)
+	if !strings.Contains(rec.Body.String(), `<base href="/">`) {
+		t.Fatalf("body missing root base: %s", rec.Body.String())
+	}
+}
+
+func TestSPAHandlerGatewayInjectsGatewayBase(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/login", nil)
+	req = req.WithContext(WithGatewayBase(req.Context(), "/app/faststrm/"))
+	SPAHandler()(rec, req)
+	if !strings.Contains(rec.Body.String(), `<base href="/app/faststrm/">`) {
+		t.Fatalf("body missing gateway base: %s", rec.Body.String())
+	}
+}
+
 func TestSPAHandlerUnknownAPIReturnsJSON404(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/not-exists", nil)
