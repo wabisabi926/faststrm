@@ -25,7 +25,7 @@ sha256sum -c SHA256SUMS-dev.txt
 
 1. 在应用中心安装对应架构的 `.fpk`（amd64 或 arm64）。
 2. 确认版本显示为 `1.5.99`（以对应 Actions commit 标识 dev 构建）。
-3. 确认应用状态为运行中；桌面默认入口仍是旧的 8090 入口，这是预期的，先不要切换。
+3. 确认应用状态为运行中；桌面默认入口应打开统一网关 `/app/faststrm`，旧 8090 入口仍保留用于直连回退。
 
 ## 3. 自动检查（root）
 
@@ -149,6 +149,7 @@ curl -i -H 'X-Trim-Userid: 1000' -H 'X-Trim-Username: admin' -H 'X-Trim-Isadmin:
 | 8090 仅 IPv4，无 `[::]` | ⬜ | |
 | 8097 启用后仅 IPv4，无 `[::]` | ⬜ | |
 | `app.sock` 存在且 600 | ⬜ | |
+| 应用中心默认桌面入口打开 `/app/faststrm` | ⬜ | |
 | 网关 `/app/faststrm` UI 加载 | ⬜ | |
 | 网关 API 与 SPA 路由正常 | ⬜ | |
 | 网关 SSE 任务进度不中断 | ⬜ | |
@@ -165,4 +166,5 @@ curl -i -H 'X-Trim-Userid: 1000' -H 'X-Trim-Username: admin' -H 'X-Trim-Isadmin:
 
 - 任一 Phase 3 项目失败：保留日志与截图，停止继续合并 `dev -> main`。
 - 回滚：卸载 dev fpk，重新安装 v1.5.15 正式包；不要把 dev 包提交到飞牛应用中心。
+- 若默认桌面入口异常，可先用旧 8090 入口/`http://<NAS_IP>:8090/` 回退，并在 dev 把 `desktop_applaunchname` 改回 `faststrm.Application`。
 - 若是网关前缀/前端资源问题，优先在 `dev` 修正并重新触发 Dev FNOS Package；不要直接改 `main`。
