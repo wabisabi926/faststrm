@@ -1,0 +1,117 @@
+name: Dev Linux Verify
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'pkg/**'
+      - 'frontend/**'
+      - 'FNOS/**'
+      - 'scripts/**'
+      - '.github/workflows/dev-verify.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  linux-verify:
+    name: Linux Go/前端测试 + 网关/反代 E2E
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout dev
+      uses: actions/checkout@v5
+
+    - name: Set up Go
+      uses: actions/setup-go@v6
+      with:
+        go-version: '1.25'
+        cache: true
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v5
+      with:
+        node-version: 20
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Go vet and tests (Linux, 含 Unix Socket)
+      env:
+        GOPROXY: https://proxy.golang.org,direct
+      run: |
+        set -euo pipefail
+        go mod download
+        go vet ./...
+        go test ./... -count=1 -timeout=15m
+
+    - name: Frontend tests and build
+      env:
+        NODE_OPTIONS: --max-old-space-size=4096
+      run: |
+        set -euo pipefail
+        cd frontend
+        npm ci
+        npm test -- --run
+        npm run build
+
+    - name: Linux E2E 网关 + 8090/8097 IPv4 启动
+      run: |
+        set -euo pipefail
+        TMP="$(mktemp -d)"
+        mkdir -p "$TMP/config" "$TMP/data" "$TMP/logs" "$TMP/run"
+        printf '%s' '{"emby":{"url":"http://127.0.0.1:18096","proxyPort":18097,"proxyAllowIPv6":false}}' > "$TMP/config/settings.json"
+        go build -o "$TMP/faststrm" ./cmd/server
+
+        TRIM_APPNAME=faststrm TRIM_APPDEST="$TMP" TRIM_PKGVAR="$TMP" \
+        CONFIG_DIR="$TMP/config" DATA_DIR="$TMP/data" LOGS_DIR="$TMP/logs" RUN_DIR="$TMP/run" \
+        SERVER_PORT=18090 SERVER_HOST=0.0.0.0 FASTSTRM_GATEWAY_SOCKET="$TMP/app.sock" \
+          "$TMP/faststrm" --no-tray >"$TMP/stdout.log" 2>"$TMP/stderr.log" &
+        PID=$!
+        trap 'rc=$?; if [ $rc -ne 0 ]; then echo "--- stdout ---"; tail -200 "$TMP/stdout.log" || true; echo "--- stderr ---"; tail -200 "$TMP/stderr.log" || true; fi; kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; trap - EXIT; exit $rc' EXIT
+
+        for _ in $(seq 1 60); do
+          if curl -fsS http://127.0.0.1:18090/api/health >/dev/null 2>&1 && [ -S "$TMP/app.sock" ]; then
+            break
+          fi
+          sleep 0.2
+        done
+
+        echo "== 8090 health =="
+        curl -fsS http://127.0.0.1:18090/api/health
+        echo
+        echo "== 18090/18097 IPv4 listeners =="
+        ss -4lntp | grep -E '0\.0\.0\.0:(18090|18097)'
+        echo "== IPv6 listeners must be empty =="
+        if ss -6lntp | grep -E ':(18090|18097)\b'; then
+          echo "unexpected IPv6 listener on 18090/18097" >&2
+          exit 1
+        fi
+        echo "== socket mode =="
+        MODE="$(stat -c '%a' "$TMP/app.sock")"
+        echo "app.sock mode=$MODE"
+        [ "$MODE" = "600" ]
+
+        echo "== gateway health =="
+        curl -fsS --unix-socket "$TMP/app.sock" http://localhost/app/faststrm/api/health
+        echo
+        echo "== gateway non-prefix must 404 =="
+        CODE="$(curl -sS -o /dev/null -w '%{http_code}' --unix-socket "$TMP/app.sock" http://localhost/api/health)"
+        echo "non-prefix status=$CODE"
+        [ "$CODE" = "404" ]
+
+        echo "== gateway SPA base =="
+        curl -fsS --unix-socket "$TMP/app.sock" http://localhost/app/faststrm/ -o "$TMP/gw.html"
+        grep -o '<base href="[^"]*">' "$TMP/gw.html"
+        grep -q '<base href="/app/faststrm/">' "$TMP/gw.html"
+        ASSET="$(grep -oE 'src="\./assets/[^"]+\.js"' "$TMP/gw.html" | head -n1 | sed -E 's/^src="\.\///; s/"$//')"
+        echo "gateway asset=$ASSET"
+        curl -fsS --unix-socket "$TMP/app.sock" "http://localhost/app/faststrm/$ASSET" -o /dev/null
+
+        echo "== 8090 SPA base =="
+        curl -fsS http://127.0.0.1:18090/ -o "$TMP/root.html"
+        grep -o '<base href="[^"]*">' "$TMP/root.html"
+        grep -q '<base href="/">' "$TMP/root.html"
+
+        echo "== E2E OK =="
