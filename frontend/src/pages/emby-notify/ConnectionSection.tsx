@@ -6,6 +6,16 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { RefreshCw, Server } from "lucide-react";
 import axiosInstance from "@/lib/axios";
 import type { EmbySettings } from "./types";
@@ -14,6 +24,7 @@ interface ProxyStatus {
   running: boolean;
   addr?: string;
   listenAddr?: string;
+  allowIPv6?: boolean;
   clientAddr?: string;
   embyURL?: string;
   externalPlayerEnabled?: boolean;
@@ -42,6 +53,7 @@ export function ConnectionSection({
   const proxyEnabled = (settings.proxyPort ?? 0) > 0;
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
+  const [confirmIPv6Open, setConfirmIPv6Open] = useState(false);
 
   const fallbackClientAddr = (() => {
     try {
@@ -159,6 +171,43 @@ export function ConnectionSection({
                   </div>
                 </div>
               </div>
+
+              <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2">
+                <label
+                  htmlFor="embyProxyAllowIPv6"
+                  className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none"
+                >
+                  <span className="flex items-center justify-center shrink-0 pt-1">
+                    <input
+                      id="embyProxyAllowIPv6"
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={settings.proxyAllowIPv6 ?? false}
+                      onChange={(e) => {
+                        if (!e.target.checked) {
+                          updateSetting("proxyAllowIPv6", false);
+                          return;
+                        }
+                        setConfirmIPv6Open(true);
+                      }}
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="text-sm font-medium">
+                      允许 Emby 反代监听 IPv6（高风险）
+                    </span>
+                    <span className="block text-xs text-muted-foreground mt-0.5">
+                      默认关闭，仅 IPv4。开启后 8097 会监听公网 IPv6；IPv6 没有 NAT，任何能路由到本机的客户端都可能访问 8097。
+                    </span>
+                  </span>
+                </label>
+                {settings.proxyAllowIPv6 && (
+                  <div className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
+                    已允许 IPv6：请确保 Emby / FastStrm 使用强密码；保存后 8097 将立即热重启生效。
+                  </div>
+                )}
+              </div>
+
               <label htmlFor="externalPlayerToggle" className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none">
                 <span className="flex items-center justify-center shrink-0 pt-1">
                   <input
@@ -190,6 +239,8 @@ export function ConnectionSection({
                   {proxyStatus?.running && (
                     <span className="text-muted-foreground">
                       监听 {proxyStatus.listenAddr || proxyStatus.addr || "-"}
+                      {" · "}
+                      {proxyStatus.allowIPv6 ? "IPv4 + IPv6" : "IPv4 only"}
                     </span>
                   )}
                   <span className="text-muted-foreground">
@@ -251,6 +302,28 @@ export function ConnectionSection({
           </Button>
         </div>
       </div>
+      <AlertDialog open={confirmIPv6Open} onOpenChange={setConfirmIPv6Open}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>允许 Emby 反代监听 IPv6？</AlertDialogTitle>
+            <AlertDialogDescription>
+              开启后 8097 将监听公网 IPv6。IPv6 没有 NAT，任何能路由到本机的客户端都可能访问 8097。
+              请确保 Emby / FastStrm 使用强密码。保存后 8097 会立即热重启生效，已有连接会短暂断开。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                updateSetting("proxyAllowIPv6", true);
+                setConfirmIPv6Open(false);
+              }}
+            >
+              我已了解风险，仍要开启
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

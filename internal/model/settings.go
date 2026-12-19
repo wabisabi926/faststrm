@@ -328,6 +328,9 @@ type EmbySettings struct {
 	// Emby 反向代理（PlaybackInfo STRM 强制 DirectPlay）
 	// 设为 0 或负数则不启动
 	ProxyPort int `json:"proxyPort"` // 反代监听端口，默认 0（不启用）
+	// ProxyAllowIPv6 是否允许 Emby 反代监听 IPv6（双栈）。默认 false，仅 IPv4。
+	// 仅影响反代端口，不影响 8090 主服务；开启前 UI 必须二次确认并提示风险。
+	ProxyAllowIPv6 bool `json:"proxyAllowIPv6"`
 	// ExternalPlayerEnabled 是否在 Web 详情页注入外部播放器起播按钮
 	// （PotPlayer / VLC / Infuse / MPV），默认 false
 	ExternalPlayerEnabled bool `json:"externalPlayerEnabled"`

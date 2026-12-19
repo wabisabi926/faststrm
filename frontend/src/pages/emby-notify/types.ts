@@ -27,6 +27,8 @@ export interface EmbySettings {
   debounceSeconds?: number;   // 刷库防抖秒数
   // Emby 反向代理（PlaybackInfo 拦截，强制 STRM DirectPlay）
   proxyPort?: number;  // 反代监听端口，0 或空 = 不启用
+  /** 是否允许反代监听 IPv6 双栈（默认 false，仅 IPv4；开启前 UI 二次确认） */
+  proxyAllowIPv6?: boolean;
   // 外部播放器按钮（PotPlayer / VLC / Infuse / MPV），默认关
   externalPlayerEnabled?: boolean;
 }
@@ -55,4 +57,5 @@ export const DEFAULT_NOTIFY_SETTINGS: EmbySettings = {
   refreshOnCreate: true,
   refreshOnDelete: true,
   debounceSeconds: 10,
+  proxyAllowIPv6: false,
 };

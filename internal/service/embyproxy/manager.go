@@ -21,8 +21,10 @@ import (
 // Status 当前反代运行状态
 type Status struct {
 	Running               bool      `json:"running"`
-	Addr                  string    `json:"addr,omitempty"`    // 正在监听的 host:port
-	EmbyURL               string    `json:"embyURL,omitempty"` // 当前代理的 Emby 源 URL
+	Addr                  string    `json:"addr,omitempty"`       // 配置监听地址 host:port
+	ListenAddr            string    `json:"listenAddr,omitempty"` // 实际监听地址（IPv6 时为 [::]:port）
+	AllowIPv6             bool      `json:"allowIPv6"`            // 是否允许反代监听 IPv6
+	EmbyURL               string    `json:"embyURL,omitempty"`    // 当前代理的 Emby 源 URL
 	ExternalPlayerEnabled bool      `json:"externalPlayerEnabled"`
 	StartedAt             time.Time `json:"startedAt,omitempty"`
 }
@@ -32,7 +34,9 @@ type Manager struct {
 	mu                 sync.Mutex
 	server             *http.Server
 	proxy              *Proxy
-	addr               string // 当前监听地址 "host:port"
+	addr               string // 当前配置监听地址 "host:port"
+	listenAddr         string // 实际监听地址（IPv6 时为 "[::]:port"）
+	allowIPv6          bool   // 是否允许监听 IPv6 双栈
 	embyURL            string // 当前代理的 Emby 源 URL
 	forceProxyUaTokens []string
 	startedAt          time.Time
@@ -46,20 +50,59 @@ func NewManager() *Manager {
 	return &Manager{}
 }
 
-// proxyListenHost 规范化反代监听地址：空/0.0.0.0 强制走 tcp4，
-// 避免 Go 在 Linux 上把通配地址解析为 IPv6 双栈 [::]。
-func proxyListenHost(host string) (string, string) {
+func normalizeProxyHost(host string) string {
 	h := strings.TrimSpace(host)
-	if h == "" || h == "0.0.0.0" {
-		return "0.0.0.0", "tcp4"
+	switch h {
+	case "", "0.0.0.0", "::", "[::]":
+		return "0.0.0.0"
+	default:
+		return h
 	}
-	return h, "tcp"
+}
+
+// listenProxy 按 allowIPv6 选择监听协议族：
+//   - 默认（false）：通配地址强制 tcp4，仅 IPv4，满足审核默认安全；
+//   - 开启（true）：通配地址监听 [::]:port 双栈；具体地址仍按指定地址监听。
+func listenProxy(host string, port int, allowIPv6 bool) (net.Listener, string, error) {
+	h := normalizeProxyHost(host)
+	portStr := strconv.Itoa(port)
+	if h == "0.0.0.0" {
+		if allowIPv6 {
+			addr := net.JoinHostPort("::", portStr)
+			ln, err := net.Listen("tcp", addr)
+			if err != nil {
+				return nil, "", err
+			}
+			return ln, ln.Addr().String(), nil
+		}
+		addr := net.JoinHostPort("0.0.0.0", portStr)
+		ln, err := net.Listen("tcp4", addr)
+		if err != nil {
+			return nil, "", err
+		}
+		return ln, ln.Addr().String(), nil
+	}
+	addr := net.JoinHostPort(h, portStr)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, "", err
+	}
+	return ln, ln.Addr().String(), nil
 }
 
 // Start 在 host:port 启动反代，embyURL 为上游 Emby 源地址。
-// 幂等：如果已经在运行且地址 + embyURL 完全一致，直接返回 nil。
+// 默认保持当前 allowIPv6（首次为 false，仅 IPv4）；需要显式开启 IPv6 请用 StartWithOptions。
+// 幂等：如果已经在运行且地址 + embyURL + 协议族完全一致，直接返回 nil。
 // 否则先 Stop 旧 server 再启动新的。
 func (m *Manager) Start(host string, port int, embyURL string, forceProxyUaTokens ...[]string) error {
+	m.mu.Lock()
+	allowIPv6 := m.allowIPv6
+	m.mu.Unlock()
+	return m.StartWithOptions(host, port, embyURL, allowIPv6, forceProxyUaTokens...)
+}
+
+// StartWithOptions 启动反代并显式指定是否允许 IPv6 双栈。
+func (m *Manager) StartWithOptions(host string, port int, embyURL string, allowIPv6 bool, forceProxyUaTokens ...[]string) error {
 	var uaTokens []string
 	if len(forceProxyUaTokens) > 0 {
 		uaTokens = forceProxyUaTokens[0]
@@ -68,11 +111,11 @@ func (m *Manager) Start(host string, port int, embyURL string, forceProxyUaToken
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	host, network := proxyListenHost(host)
+	host = normalizeProxyHost(host)
 	wantAddr := net.JoinHostPort(host, strconv.Itoa(port))
 
-	// 幂等：同地址 + 同 embyURL 直接返回
-	if m.server != nil && m.addr == wantAddr && m.embyURL == embyURL {
+	// 幂等：同地址 + 同 embyURL + 同 IPv6 策略直接返回
+	if m.server != nil && m.addr == wantAddr && m.embyURL == embyURL && m.allowIPv6 == allowIPv6 {
 		logger.S().Infof("[EmbyProxy] 已在运行 %s → %s，跳过启动", wantAddr, embyURL)
 		return nil
 	}
@@ -86,8 +129,10 @@ func (m *Manager) Start(host string, port int, embyURL string, forceProxyUaToken
 		m.server = nil
 		m.proxy = nil
 		m.addr = ""
+		m.listenAddr = ""
 		m.embyURL = ""
 		m.forceProxyUaTokens = nil
+		m.allowIPv6 = false
 		m.startedAt = time.Time{}
 	}
 
@@ -100,10 +145,10 @@ func (m *Manager) Start(host string, port int, embyURL string, forceProxyUaToken
 	proxy.SetExternalPlayers(m.externalPlayerEnabled)
 	proxy.SetInternalStrmHandler(m.internalStrm)
 
-	// 直接绑定 listener：通配地址强制 tcp4，避免 Go 将 0.0.0.0 解析成双栈 [::]。
-	ln, err := net.Listen(network, wantAddr)
+	// 直接绑定 listener：默认通配地址强制 tcp4，避免 Go 将 0.0.0.0 解析成双栈 [::]。
+	ln, listenAddr, err := listenProxy(host, port, allowIPv6)
 	if err != nil {
-		journal.Warn("proxy", "反代端口不可用", map[string]any{"addr": wantAddr, "error": err.Error()})
+		journal.Warn("proxy", "反代端口不可用", map[string]any{"addr": wantAddr, "allowIPv6": allowIPv6, "error": err.Error()})
 		return fmt.Errorf("bind %s: %w", wantAddr, err)
 	}
 
@@ -118,18 +163,20 @@ func (m *Manager) Start(host string, port int, embyURL string, forceProxyUaToken
 	m.server = srv
 	m.proxy = proxy
 	m.addr = wantAddr
+	m.listenAddr = listenAddr
+	m.allowIPv6 = allowIPv6
 	m.embyURL = embyURL
 	m.forceProxyUaTokens = uaTokens
 	m.startedAt = time.Now()
-	journal.Info("proxy", "Emby 反代已启动", map[string]any{"addr": wantAddr, "embyURL": embyURL})
+	journal.Info("proxy", "Emby 反代已启动", map[string]any{"addr": wantAddr, "listenAddr": listenAddr, "allowIPv6": allowIPv6, "embyURL": embyURL})
 
 	go func() {
-		logger.S().Infof("[EmbyProxy] 启动中: %s → %s", wantAddr, embyURL)
+		logger.S().Infof("[EmbyProxy] 启动中: %s → %s (allowIPv6=%v)", listenAddr, embyURL, allowIPv6)
 		logger.S().Infof("[EmbyProxy] 反代策略：STRM 源一律强制 DirectPlay（含浏览器，禁止转码；STRM 端点代理 UA: %v）", uaTokens)
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			logger.S().Warnf("[EmbyProxy] 监听 %s 出错: %v", wantAddr, err)
+			logger.S().Warnf("[EmbyProxy] 监听 %s 出错: %v", listenAddr, err)
 		}
-		logger.S().Infof("[EmbyProxy] 已停止: %s", wantAddr)
+		logger.S().Infof("[EmbyProxy] 已停止: %s", listenAddr)
 	}()
 
 	return nil
@@ -160,6 +207,8 @@ func (m *Manager) Stop(ctx context.Context) error {
 	m.server = nil
 	m.proxy = nil
 	m.addr = ""
+	m.listenAddr = ""
+	m.allowIPv6 = false
 	m.embyURL = ""
 	m.forceProxyUaTokens = nil
 	m.startedAt = time.Time{}
@@ -175,6 +224,11 @@ func (m *Manager) Stop(ctx context.Context) error {
 // Restart 等价于 Start。在旧实例上换地址/embyURL 时会自动先 Stop 再 Start。
 func (m *Manager) Restart(host string, port int, embyURL string, forceProxyUaTokens ...[]string) error {
 	return m.Start(host, port, embyURL, forceProxyUaTokens...)
+}
+
+// RestartWithOptions 等价于 StartWithOptions，用于设置页热切换 IPv6。
+func (m *Manager) RestartWithOptions(host string, port int, embyURL string, allowIPv6 bool, forceProxyUaTokens ...[]string) error {
+	return m.StartWithOptions(host, port, embyURL, allowIPv6, forceProxyUaTokens...)
 }
 
 // SetInternalStrmHandler 注入进程内 /api/strm Handler；热更新时同步到当前 Proxy。
@@ -214,6 +268,8 @@ func (m *Manager) Status() Status {
 	return Status{
 		Running:               m.server != nil,
 		Addr:                  m.addr,
+		ListenAddr:            m.listenAddr,
+		AllowIPv6:             m.allowIPv6,
 		EmbyURL:               m.embyURL,
 		ExternalPlayerEnabled: m.externalPlayerEnabled,
 		StartedAt:             m.startedAt,

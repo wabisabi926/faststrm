@@ -443,7 +443,7 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		embyURL := initSettings.Emby.URL
 		proxyPort := initSettings.Emby.ProxyPort
 		forceProxyUaTokens := initSettings.Strm.ForceProxyUaTokens
-		if err := embyProxyManager.Start(cfg.Server.Host, proxyPort, embyURL, forceProxyUaTokens); err != nil {
+		if err := embyProxyManager.StartWithOptions(cfg.Server.Host, proxyPort, embyURL, initSettings.Emby.ProxyAllowIPv6, forceProxyUaTokens); err != nil {
 			logger.S().Warnf("[EmbyProxy] 配置无效，跳过启动: %v", err)
 		} else {
 			proxyDisplayAddr := fmt.Sprintf("http://localhost:%d", proxyPort)

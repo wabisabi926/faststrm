@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -222,7 +223,12 @@ func buildProxyStatus(deps EmbyDeps) map[string]any {
 	st := deps.EmbyProxyManager.Status()
 	out["running"] = st.Running
 	out["addr"] = st.Addr
-	out["listenAddr"] = st.Addr
+	listenAddr := st.ListenAddr
+	if listenAddr == "" {
+		listenAddr = st.Addr
+	}
+	out["listenAddr"] = listenAddr
+	out["allowIPv6"] = st.AllowIPv6
 	out["embyURL"] = st.EmbyURL
 	out["externalPlayerEnabled"] = st.ExternalPlayerEnabled
 	if !st.StartedAt.IsZero() {
@@ -261,6 +267,16 @@ func buildProxyStatus(deps EmbyDeps) map[string]any {
 		out["rangeProxy"] = fmt.Sprintf("%dMBx%d", chunk, parallel)
 	}
 	return out
+}
+
+// splitProxyAddr 解析反代监听地址；解析失败时返回 0.0.0.0/0。
+func splitProxyAddr(addr string) (string, int) {
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "0.0.0.0", 0
+	}
+	n, _ := strconv.Atoi(p)
+	return h, n
 }
 
 // proxyClientAddr 把监听地址转换成客户端真正可访问的地址。
@@ -341,6 +357,7 @@ type embySettingsPatch struct {
 	RefreshOnDelete          *bool                          `json:"refreshOnDelete,omitempty"`
 	DebounceSeconds          *int                           `json:"debounceSeconds,omitempty"`
 	ProxyPort                *int                           `json:"proxyPort,omitempty"`
+	ProxyAllowIPv6           *bool                          `json:"proxyAllowIPv6,omitempty"`
 	ExternalPlayerEnabled    *bool                          `json:"externalPlayerEnabled,omitempty"`
 }
 
@@ -420,6 +437,9 @@ func HandleEmbySettingsPOST(deps EmbyDeps) http.HandlerFunc {
 			if patch.ProxyPort != nil {
 				em.ProxyPort = *patch.ProxyPort
 			}
+			if patch.ProxyAllowIPv6 != nil {
+				em.ProxyAllowIPv6 = *patch.ProxyAllowIPv6
+			}
 			if patch.ExternalPlayerEnabled != nil {
 				em.ExternalPlayerEnabled = *patch.ExternalPlayerEnabled
 			}
@@ -444,22 +464,31 @@ func HandleEmbySettingsPOST(deps EmbyDeps) http.HandlerFunc {
 		if deps.EmbyProxyManager != nil {
 			mgr := deps.EmbyProxyManager
 			if em.ProxyPort > 0 && em.URL != "" {
-				// 从 manager Status 判断当前 host，缺省沿用当前值或回退 0.0.0.0
+				// 从 manager Status 判断当前 host/协议策略，缺省回退 0.0.0.0 / 仅 IPv4。
 				host := "0.0.0.0"
-				if st := mgr.Status(); st.Running && st.Addr != "" {
-					// 从当前 addr 解析 host 部分，避免改端口时丢 host
-					if idx := strings.LastIndex(st.Addr, ":"); idx > 0 {
-						host = st.Addr[:idx]
-					}
+				oldStatus := mgr.Status()
+				oldRunning := oldStatus.Running
+				oldHost, oldPort := "0.0.0.0", 0
+				if oldRunning && oldStatus.Addr != "" {
+					oldHost, oldPort = splitProxyAddr(oldStatus.Addr)
+					host = oldHost
 				}
 				forceProxyUaTokens := savedSettings.Strm.ForceProxyUaTokens
 				// 强制代理格式热更新（空则回落内置默认值）
 				embyproxy.SetForceProxyFormats(savedSettings.Strm.ForceProxyFormats)
-				if err := mgr.Restart(host, em.ProxyPort, em.URL, forceProxyUaTokens); err != nil {
+				if err := mgr.RestartWithOptions(host, em.ProxyPort, em.URL, em.ProxyAllowIPv6, forceProxyUaTokens); err != nil {
 					proxyError = err.Error()
 					logger.S().Warnf("[EmbyProxy] 热重启失败: %v", err)
+					// 新监听失败时回滚旧监听，避免 8097 直接失联。
+					if oldRunning && oldPort > 0 {
+						if rbErr := mgr.RestartWithOptions(oldHost, oldPort, oldStatus.EmbyURL, oldStatus.AllowIPv6, forceProxyUaTokens); rbErr != nil {
+							logger.S().Warnf("[EmbyProxy] 回滚旧监听也失败: %v", rbErr)
+						} else {
+							logger.S().Infof("[EmbyProxy] 已回滚旧监听: %s (allowIPv6=%v)", oldStatus.Addr, oldStatus.AllowIPv6)
+						}
+					}
 				} else {
-					logger.S().Infof("[EmbyProxy] 热重启完成: %s:%d → %s", host, em.ProxyPort, em.URL)
+					logger.S().Infof("[EmbyProxy] 热重启完成: %s:%d allowIPv6=%v → %s", host, em.ProxyPort, em.ProxyAllowIPv6, em.URL)
 				}
 			} else {
 				// ProxyPort=0 或 Emby URL 为空 → 停服
