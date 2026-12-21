@@ -173,3 +173,55 @@ func TestLoginClientKeyGatewayAndDirect(t *testing.T) {
 		t.Fatalf("local direct key = %q, want 127.0.0.1", got)
 	}
 }
+
+func TestSettingsPublicBaseURLValidation(t *testing.T) {
+	settingsStore := newSettingsStoreForTest(t)
+	deps := EmbyDeps{SettingsStore: settingsStore}
+
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/settings", bytes.NewReader([]byte(body)))
+		req.Header.Set("Content-Type", "application/json")
+		HandleSettingsPOST(deps)(rec, req)
+		return rec
+	}
+
+	// 合法地址：去除末尾斜杠后保存
+	rec := post(`{"publicBaseUrl":"  http://192.168.1.10:8090/  "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid publicBaseUrl rejected: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if st, _ := settingsStore.ReadSettings(); st.PublicBaseURL != "http://192.168.1.10:8090" {
+		t.Fatalf("publicBaseUrl=%q, want trimmed", st.PublicBaseURL)
+	}
+
+	// 未提交时保留已有值
+	if rec = post(`{"strmPrefix":"http://nas:8090"}`); rec.Code != http.StatusOK {
+		t.Fatalf("post without publicBaseUrl failed: %s", rec.Body.String())
+	}
+	if st, _ := settingsStore.ReadSettings(); st.PublicBaseURL != "http://192.168.1.10:8090" {
+		t.Fatalf("omitted publicBaseUrl should be preserved, got %q", st.PublicBaseURL)
+	}
+
+	// 非法值拒绝且不覆盖旧值
+	for _, bad := range []string{
+		`{"publicBaseUrl":"ftp://nas:8090"}`,
+		`{"publicBaseUrl":"not-a-url"}`,
+		`{"publicBaseUrl":"http://"}`,
+	} {
+		if rec = post(bad); rec.Code != http.StatusBadRequest {
+			t.Fatalf("bad publicBaseUrl %s should be rejected, status=%d body=%s", bad, rec.Code, rec.Body.String())
+		}
+	}
+	if st, _ := settingsStore.ReadSettings(); st.PublicBaseURL != "http://192.168.1.10:8090" {
+		t.Fatalf("invalid patch should not overwrite publicBaseUrl, got %q", st.PublicBaseURL)
+	}
+
+	// 显式空串允许清空
+	if rec = post(`{"publicBaseUrl":""}`); rec.Code != http.StatusOK {
+		t.Fatalf("clear publicBaseUrl failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if st, _ := settingsStore.ReadSettings(); st.PublicBaseURL != "" {
+		t.Fatalf("publicBaseUrl should be cleared, got %q", st.PublicBaseURL)
+	}
+}

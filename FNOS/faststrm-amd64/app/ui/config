@@ -1,13 +1,14 @@
 {
     ".url": {
         "faststrm.Application": {
-            "title": "FastStrm",
+            "title": "FastStrm（直连 8090）",
             "icon": "images/icon_{0}.png",
             "type": "url",
             "protocol": "",
             "port": "8090",
             "url": "/",
-            "allUsers": false
+            "allUsers": false,
+            "noDisplay": true
         },
         "faststrm.Gateway": {
             "title": "FastStrm",
@@ -17,7 +18,10 @@
             "gatewayPrefix": "/app/faststrm",
             "gatewaySocket": "app.sock",
             "url": "/app/faststrm",
-            "allUsers": true
+            "allUsers": false,
+            "control": {
+                "accessPerm": "readonly"
+            }
         }
     }
 }

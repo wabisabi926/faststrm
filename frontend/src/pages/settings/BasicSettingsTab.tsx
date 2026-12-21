@@ -206,6 +206,20 @@ export function BasicSettingsTab(props: BasicSettingsTabProps) {
           )}
         </div>
 
+        <div className="space-y-2">
+          <Label htmlFor="publicBaseUrl">对外回调基址（可选）</Label>
+          <Input
+            id="publicBaseUrl"
+            placeholder="http://192.168.1.10:8090"
+            value={data.publicBaseUrl || ""}
+            onChange={(e) => setData({ ...data, publicBaseUrl: e.target.value })}
+          />
+          <p className="text-xs text-muted-foreground">
+            用于在页面生成 Emby / Telegram 回调地址。留空自动推断；通过飞牛网关或域名访问时，
+            建议填写 Emby 服务器能访问到的地址（如 http://&lt;NAS局域网IP&gt;:8090）。不影响 STRM 前缀。
+          </p>
+        </div>
+
         <div className="text-xs text-muted-foreground leading-relaxed">
           Emby 反代端口（当前配置：
           {embyProxyPort > 0 ? embyProxyPort : "未启用"}

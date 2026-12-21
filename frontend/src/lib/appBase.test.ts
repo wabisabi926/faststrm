@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { getAppBasePath, stripAppBase, withAppBase } from "./appBase";
+import { getAppBasePath, getWebhookOrigin, stripAppBase, withAppBase } from "./appBase";
 
 describe("appBase", () => {
   afterEach(() => {
@@ -28,5 +28,19 @@ describe("appBase", () => {
   it("已带 base 的路径不会重复拼接", () => {
     document.head.innerHTML = '<base href="/app/faststrm/">';
     expect(withAppBase("/app/faststrm/api/health")).toBe("/app/faststrm/api/health");
+  });
+
+  it("getWebhookOrigin 优先使用配置的 publicBaseUrl 并去除末尾斜杠", () => {
+    document.head.innerHTML = '<base href="/app/faststrm/">';
+    expect(getWebhookOrigin("http://192.168.1.10:8090/")).toBe("http://192.168.1.10:8090");
+    expect(getWebhookOrigin(" https://media.example.com ")).toBe("https://media.example.com");
+  });
+
+  it("getWebhookOrigin 未配置时网关下回退 8090 端口，根路径下用当前 origin", () => {
+    document.head.innerHTML = '<base href="/app/faststrm/">';
+    expect(getWebhookOrigin("")).toBe(`http://${window.location.hostname}:8090`);
+    expect(getWebhookOrigin()).toBe(`http://${window.location.hostname}:8090`);
+    document.head.innerHTML = '<base href="/">';
+    expect(getWebhookOrigin("")).toBe(window.location.origin);
   });
 });

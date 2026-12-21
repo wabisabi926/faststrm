@@ -18,6 +18,9 @@ type Settings struct {
 	StrmExtensions     []string `json:"strmExtensions"`
 	DownloadExtensions []string `json:"downloadExtensions"`
 	StrmPrefix         string   `json:"strmPrefix"`
+	// PublicBaseURL 对外回调基址（如 http://192.168.1.10:8090），用于页面生成 Emby/Telegram 回调地址；
+	// 留空则由前端按当前访问地址推断。不影响 STRM 前缀。
+	PublicBaseURL string `json:"publicBaseUrl"`
 	// EnablePathEncoding URL 参数编码开关（默认开启）：对 account / pickcode / file_name
 	// 等 URL 参数做百分号编码；关闭后原样写入（文件名含 # & ? 空格时会破坏 URL 解析）。
 	EnablePathEncoding bool                `json:"enablePathEncoding"`

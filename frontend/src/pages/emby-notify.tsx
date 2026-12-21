@@ -2,8 +2,9 @@
 // 拆分自原 emby-notify.tsx（912 行 → 此文件仅负责 layout 与状态装配）。
 // 详见 v1.1.1 改进任务清单 T4。
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import axiosInstance from "@/lib/axios";
 import { Button } from "@/components/ui/button";
 import { Check, ChevronDown, Server, XCircle } from "lucide-react";
 import { LocalDirectoryTreeDialog } from "@/pages/task/components/LocalDirectoryTreeDialog";
@@ -19,6 +20,22 @@ import { SyncDeleteSection } from "./emby-notify/SyncDeleteSection";
 export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolean }) {
   const [webhookCopied, setWebhookCopied] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // 对外回调基址（通用设置 /api/settings 的 publicBaseUrl，可选）
+  const [publicBaseUrl, setPublicBaseUrl] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    axiosInstance
+      .get("/api/settings")
+      .then((resp) => {
+        if (!cancelled) setPublicBaseUrl(String(resp.data?.publicBaseUrl || ""));
+      })
+      .catch(() => {
+        // 读取失败时回退到按当前访问地址推断
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const {
     settings,
@@ -57,10 +74,9 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
     openCloudPickerForMapping,
   } = useEmbySettings();
 
-  // FastStrm 是纯浏览器 SPA，无 SSR：组件渲染时 window 永远存在，
-  // 直接用 location.origin 跟随当前访问端口（开发 5173 / 生产 8090 都正确）。
+  // 回调基址：优先使用通用设置里的 publicBaseUrl；留空时按当前访问地址推断。
   const webhookAuth = (settings.webhookAuth || "").trim();
-  const webhookUrl = `${getWebhookOrigin()}/api/emby/webhook${
+  const webhookUrl = `${getWebhookOrigin(publicBaseUrl)}/api/emby/webhook${
     webhookAuth ? `?auth=${encodeURIComponent(webhookAuth)}` : ""
   }`;
 

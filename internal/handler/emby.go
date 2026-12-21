@@ -751,6 +751,8 @@ type settingsPostBody struct {
 	StrmExtensions     []string `json:"strmExtensions"`
 	DownloadExtensions []string `json:"downloadExtensions"`
 	StrmPrefix         *string  `json:"strmPrefix"`
+	// PublicBaseURL 对外回调基址（可选）；空串表示清空并回退前端自动推断
+	PublicBaseURL *string `json:"publicBaseUrl"`
 	// EnablePathEncoding URL 参数编码开关（默认开启）；指针区分「未提供」与显式 false
 	EnablePathEncoding *bool                    `json:"enablePathEncoding"`
 	Download           *model.DownloadSettings  `json:"download"`
@@ -796,6 +798,18 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": msg})
 			return
 		}
+		if body.PublicBaseURL != nil {
+			raw := strings.TrimSpace(*body.PublicBaseURL)
+			if raw != "" {
+				u, perr := neturl.Parse(raw)
+				if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+					httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "对外回调基址必须是 http(s):// 开头的完整地址"})
+					return
+				}
+				raw = strings.TrimRight(raw, "/")
+			}
+			body.PublicBaseURL = &raw
+		}
 
 		var badRequestMsg string
 		savedSettings, err := deps.SettingsStore.Update(func(settings *model.Settings) error {
@@ -803,6 +817,9 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 			applyAgentAndExtensions(settings, body)
 			if body.StrmPrefix != nil {
 				settings.StrmPrefix = strings.TrimSpace(*body.StrmPrefix)
+			}
+			if body.PublicBaseURL != nil {
+				settings.PublicBaseURL = *body.PublicBaseURL
 			}
 
 			// ====== 布尔/数值字段（前端总是发送全量，直接覆盖） ======

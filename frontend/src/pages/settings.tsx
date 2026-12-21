@@ -253,6 +253,10 @@ export default function SettingsPage({ section }: { section?: "general" | "monit
     if (!same(strmExtensions, initialData.strmExtensions ?? [])) patch.strmExtensions = strmExtensions;
     if (!same(downloadExtensions, initialData.downloadExtensions ?? [])) patch.downloadExtensions = downloadExtensions;
     if (!same(strmPrefix, initialData.strmPrefix ?? "")) patch.strmPrefix = strmPrefix;
+    // 对外回调基址（可选）：与后端一致，保存前去除首尾空白和末尾斜杠
+    const publicBaseUrl = (data.publicBaseUrl ?? "").trim().replace(/\/+$/, "");
+    const initialPublicBaseUrl = (initialData.publicBaseUrl ?? "").trim().replace(/\/+$/, "");
+    if (!same(publicBaseUrl, initialPublicBaseUrl)) patch.publicBaseUrl = publicBaseUrl;
     if (enablePathEncoding !== (initialData.enablePathEncoding !== false)) {
       patch.enablePathEncoding = enablePathEncoding;
     }

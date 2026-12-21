@@ -25,7 +25,7 @@ sha256sum -c SHA256SUMS-dev.txt
 
 1. 在应用中心安装对应架构的 `.fpk`（amd64 或 arm64）。
 2. 确认版本显示为 `1.5.99`（以对应 Actions commit 标识 dev 构建）。
-3. 确认应用状态为运行中；桌面默认入口应打开统一网关 `/app/faststrm`，旧 8090 入口仍保留用于直连回退。
+3. 确认应用状态为运行中；桌面默认入口应打开统一网关 `/app/faststrm`，旧 8090 入口已隐藏（noDisplay），直连回退仍可用 http://<NAS_IP>:8090。
 
 ## 3. 自动检查（root）
 

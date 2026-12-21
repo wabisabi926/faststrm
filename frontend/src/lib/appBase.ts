@@ -41,9 +41,13 @@ export function stripAppBase(pathname: string): string {
   return pathname;
 }
 
-// Emby webhook 等第三方服务回调不走飞牛统一网关（网关要求 NAS 浏览器登录态），
-// 网关 UI 下固定指向独立 8090 端口；根路径访问（含自定义反代）保持当前 origin。
-export function getWebhookOrigin(): string {
+// Emby webhook 等第三方服务回调不走飞牛统一网关（网关要求 NAS 浏览器登录态）。
+// 优先级：配置的 publicBaseUrl > 网关下固定指向独立 8090 端口 > 当前 origin。
+// 说明：通过飞牛 fnid 域名 / 自定义 HTTPS 域名访问网关时，window.location.hostname
+// 往往不是 Emby 服务器可达的地址，此时应由用户配置 publicBaseUrl。
+export function getWebhookOrigin(publicBaseUrl?: string): string {
+  const configured = (publicBaseUrl || "").trim().replace(/\/+$/, "");
+  if (configured) return configured;
   if (!getAppBasePath()) return window.location.origin;
   return `http://${window.location.hostname}:8090`;
 }
