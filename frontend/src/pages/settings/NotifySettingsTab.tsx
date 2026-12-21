@@ -1,31 +1,33 @@
-import { useSearchParams } from "react-router-dom";
-import { Send, ShieldAlert } from "lucide-react";
-import { PageTabs, type PageTabItem } from "@/components/page-tabs";
+import { useCallback, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import TelegramNotifyPage from "@/pages/tg-notify";
 import AccountAlertsPage from "@/pages/account-alerts";
 
-type NotifyTab = "telegram" | "alerts";
-
-const TABS: readonly PageTabItem<NotifyTab>[] = [
-  { id: "telegram", label: "Telegram", icon: Send },
-  { id: "alerts", label: "账号告警", icon: ShieldAlert },
-];
-
-/** 设置 → 通知：Telegram 通知与账号告警。Emby 相关配置在「播放与 Emby」。 */
+/** 设置 → 通知中心：Telegram 与账号告警同页平铺，统一一个保存按钮。 */
 export default function NotifySettingsTab() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab: NotifyTab = searchParams.get("tab") === "alerts" ? "alerts" : "telegram";
-  const setTab = (tab: NotifyTab) => {
-    const next = new URLSearchParams(searchParams);
-    next.set("tab", tab);
-    setSearchParams(next, { replace: true });
+  const savers = useRef<Array<() => Promise<void>>>([]);
+  const registerTelegram = useCallback((fn: () => Promise<void>) => {
+    savers.current[0] = fn;
+  }, []);
+  const registerAlerts = useCallback((fn: () => Promise<void>) => {
+    savers.current[1] = fn;
+  }, []);
+
+  const onSave = async () => {
+    for (const save of savers.current) {
+      if (save) await save();
+    }
   };
 
   return (
-    <div className="space-y-4">
-      <PageTabs tabs={TABS} value={activeTab} onChange={setTab} ariaLabel="通知渠道" />
-      {activeTab === "telegram" && <TelegramNotifyPage embedded />}
-      {activeTab === "alerts" && <AccountAlertsPage embedded />}
+    <div className="space-y-5">
+      <TelegramNotifyPage embedded hideSave onRegisterSave={registerTelegram} />
+      <AccountAlertsPage embedded hideSave onRegisterSave={registerAlerts} />
+      <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background/95 py-3 backdrop-blur-sm">
+        <Button onClick={() => void onSave()} className="flex-1 sm:flex-initial">
+          保存通知设置
+        </Button>
+      </div>
     </div>
   );
 }

@@ -25,7 +25,6 @@ import type { Settings as SettingsType } from "./settings/types";
 
 export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolean }) {
   const [webhookCopied, setWebhookCopied] = useState(false);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   // 对外回调基址（通用设置 /api/settings 的 publicBaseUrl，可选）；留空时回退到可用的 strmPrefix
   const [publicBaseUrl, setPublicBaseUrl] = useState("");
   const [strmPrefix, setStrmPrefix] = useState("");
@@ -228,67 +227,46 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
         updateSetting={updateSetting}
       />
 
-      {/* 高级设置：媒体库刷新、删除同步 */}
-      <div className="space-y-4">
-        <button
-          type="button"
-          onClick={() => setAdvancedOpen((v) => !v)}
-          aria-expanded={advancedOpen}
-          className="flex w-full items-center justify-between gap-3 rounded-md border p-4 text-left transition-colors hover:bg-muted/40"
-        >
-          <div>
-            <h2 className="text-base font-medium">高级设置</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              媒体库刷新与删除同步
-            </p>
-          </div>
-          <ChevronDown
-            className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
-              advancedOpen ? "rotate-180" : ""
-            }`}
+      {/* 高级选项：一层折叠，内部平铺 */}
+      <details className="group rounded-md border p-4">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
+          展开高级选项（刷库 / 删除同步 / 路由策略 / 外部播放器）
+          <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-4 pt-4">
+          <RefreshSettingsSection settings={settings} updateSetting={updateSetting} />
+          <SyncDeleteSection
+            settings={settings}
+            accounts={accounts}
+            updateSetting={updateSetting}
+            newMappingEmbyPath={newMappingEmbyPath}
+            newMappingCloudPath={newMappingCloudPath}
+            newMappingAccount={newMappingAccount}
+            setNewMappingEmbyPath={setNewMappingEmbyPath}
+            setNewMappingCloudPath={setNewMappingCloudPath}
+            setNewMappingAccount={setNewMappingAccount}
+            updatePathMapping={updatePathMapping}
+            addPathMapping={addPathMapping}
+            removePathMapping={removePathMapping}
+            openFolderPickerForNew={openFolderPickerForNew}
+            openFolderPickerForMapping={openFolderPickerForMapping}
+            openCloudPickerForNew={openCloudPickerForNew}
+            openCloudPickerForMapping={openCloudPickerForMapping}
           />
-        </button>
-
-        {advancedOpen && (
-          <div className="space-y-4">
-            <RefreshSettingsSection
-              settings={settings}
-              updateSetting={updateSetting}
-            />
-
-            <SyncDeleteSection
-              settings={settings}
-              accounts={accounts}
-              updateSetting={updateSetting}
-              newMappingEmbyPath={newMappingEmbyPath}
-              newMappingCloudPath={newMappingCloudPath}
-              newMappingAccount={newMappingAccount}
-              setNewMappingEmbyPath={setNewMappingEmbyPath}
-              setNewMappingCloudPath={setNewMappingCloudPath}
-              setNewMappingAccount={setNewMappingAccount}
-              updatePathMapping={updatePathMapping}
-              addPathMapping={addPathMapping}
-              removePathMapping={removePathMapping}
-              openFolderPickerForNew={openFolderPickerForNew}
-              openFolderPickerForMapping={openFolderPickerForMapping}
-              openCloudPickerForNew={openCloudPickerForNew}
-              openCloudPickerForMapping={openCloudPickerForMapping}
-            />
-            <StrmRouteStrategyFields
-              data={strmData}
-              setData={setStrmData}
-              forceProxyUaInput={forceProxyUaInput}
-              setForceProxyUaInput={setForceProxyUaInput}
-              forceProxyFormatsInput={forceProxyFormatsInput}
-              setForceProxyFormatsInput={setForceProxyFormatsInput}
-            />
-          </div>
-        )}
-      </div>
+          <StrmRouteStrategyFields
+            data={strmData}
+            setData={setStrmData}
+            forceProxyUaInput={forceProxyUaInput}
+            setForceProxyUaInput={setForceProxyUaInput}
+            forceProxyFormatsInput={forceProxyFormatsInput}
+            setForceProxyFormatsInput={setForceProxyFormatsInput}
+          />
+        </div>
+      </details>
 
       <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t bg-background/95 px-1 py-3 backdrop-blur-sm">
-        <Button onClick={() => void handleSave()} disabled={!loaded || loading} className="w-full sm:w-auto">
-          {loading ? "保存中..." : "保存 Emby 设置"}
+        <Button onClick={() => void handleSaveAll()} disabled={!loaded || loading} className="w-full sm:w-auto">
+          {loading ? "保存中..." : "保存播放设置"}
         </Button>
         {!loaded && (
           <span className="text-xs text-muted-foreground">

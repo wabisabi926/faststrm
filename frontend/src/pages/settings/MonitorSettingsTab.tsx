@@ -699,16 +699,9 @@ export function MonitorSettingsTab(props: MonitorSettingsTabProps) {
             </div>
           </div>
 
-          {/* Legacy STRM search dirs */}
-          <details className="group space-y-3 border-t pt-4">
-            <summary className="flex cursor-pointer list-none items-center gap-2">
-              <span className="text-sm font-medium">高级：旧 STRM 扩展搜索目录</span>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                路径映射之外的本地目录
-              </span>
-              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="space-y-2 pt-2">
+          {/* Legacy STRM search dirs（平铺在高级选项内） */}
+          <div className="space-y-2 border-t pt-4">
+            <Label htmlFor="media-mount-paths">旧 STRM 扩展搜索目录</Label>
               <Label htmlFor="media-mount-paths">扩展搜索目录</Label>
               <Textarea
                 id="media-mount-paths"
@@ -725,8 +718,7 @@ export function MonitorSettingsTab(props: MonitorSettingsTabProps) {
               <p className="text-xs text-muted-foreground">
                 目录越多，单次事件处理越慢；请只填确实存放过旧 STRM 的目录。
               </p>
-            </div>
-          </details>
+          </div>
 
           {/* Min File Size */}
           <div className="space-y-3">

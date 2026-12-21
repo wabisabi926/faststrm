@@ -41,7 +41,15 @@ function maskToken(token: string): string {
   return `${idPart}:${"*".repeat(Math.max(secretPart.length - 4, 0))}${secretPart.slice(-4)}`;
 }
 
-export default function TelegramNotifyPage({ embedded = false }: { embedded?: boolean }) {
+export default function TelegramNotifyPage({
+  embedded = false,
+  hideSave = false,
+  onRegisterSave,
+}: {
+  embedded?: boolean;
+  hideSave?: boolean;
+  onRegisterSave?: (fn: () => Promise<void>) => void;
+}) {
   const [config, setConfig] = useState<TelegramConfig>({});
   const [botInfo, setBotInfo] = useState<BotInfo | null>(null);
   const [webhookInfo, setWebhookInfo] = useState<WebhookInfo | null>(null);
@@ -153,6 +161,8 @@ export default function TelegramNotifyPage({ embedded = false }: { embedded?: bo
       setLoading(false);
     }
   };
+
+  useEffect(() => { onRegisterSave?.(() => handleSave()); }, [onRegisterSave, handleSave]);
 
   const handleDelete = async () => {
     if (!confirm("确定要删除 Telegram 机器人配置吗？")) return;
@@ -505,9 +515,11 @@ export default function TelegramNotifyPage({ embedded = false }: { embedded?: bo
                 删除
               </Button>
             )}
-            <Button onClick={handleSave} disabled={loading || !config.botToken} size="sm">
-              {loading ? "保存中..." : "保存配置"}
-            </Button>
+            {!hideSave && (
+              <Button onClick={handleSave} disabled={loading || !config.botToken} size="sm">
+                {loading ? "保存中..." : "保存配置"}
+              </Button>
+            )}
           </div>
         </div>
 

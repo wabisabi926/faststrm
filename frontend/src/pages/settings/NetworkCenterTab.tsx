@@ -244,13 +244,7 @@ export default function NetworkCenterTab() {
           </p>
         </div>
 
-      </section>
-
-      <CollapsibleSection
-        title="高级：回调地址"
-        description="仅在需要通过飞牛网关或域名生成 Emby 回调地址时填写；普通用户留空即可。"
-        summary={data.publicBaseUrl || "留空 · 自动使用 STRM 前缀"}
-      >
+        <div className="border-t pt-4">
         <div className="space-y-2">
           <Label htmlFor="publicBaseUrl">外部访问地址（可选）</Label>
           <Input
@@ -266,7 +260,8 @@ export default function NetworkCenterTab() {
             <p className="text-xs text-amber-600 dark:text-amber-500">{publicBaseUrlWarning}</p>
           )}
         </div>
-      </CollapsibleSection>
+        </div>
+      </section>
 
       <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background/95 py-3 backdrop-blur-sm">
         <Button disabled={saving} onClick={onSave} className="flex-1 sm:flex-initial">

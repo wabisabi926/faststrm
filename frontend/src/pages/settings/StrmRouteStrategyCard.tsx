@@ -2,7 +2,6 @@ import type { Dispatch, SetStateAction } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { ChevronDown, Settings } from "lucide-react";
 import type { Settings as SettingsType } from "./types";
 
 export const DEFAULT_FORCE_PROXY_UA_TOKENS = ["Infuse", "VidHub", "SenPlayer", "SenPlayerHD"];
@@ -30,16 +29,8 @@ export default function StrmRouteStrategyFields({
   setForceProxyFormatsInput,
 }: StrmRouteStrategyFieldsProps) {
   return (
-      <details className="group space-y-3">
-        <summary className="flex cursor-pointer list-none items-center gap-2">
-          <Settings className="w-4 h-4 text-muted-foreground" />
-          <span className="text-base font-medium">STRM 路由策略</span>
-          <span className="hidden text-xs text-muted-foreground sm:inline">
-            高级：强制代理 UA / 并发上限 / 重定向检测
-          </span>
-          <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="space-y-5 pt-2">
+      <div className="space-y-5">
+        <h3 className="text-sm font-medium">STRM 路由策略</h3>
           <p className="text-xs text-muted-foreground">
             默认 302 直连 115 CDN；命中下方「UA 标识」或「格式列表」时才走服务端代理。对 STRM 端点与 Emby 反代同时生效。
           </p>
@@ -95,14 +86,8 @@ export default function StrmRouteStrategyFields({
           </div>
 
           {/* ---- 代理行为（高级参数，二级折叠） ---- */}
-          <details className="group space-y-3 border-t pt-4">
-            <summary className="flex cursor-pointer list-none items-center gap-2">
-              <span className="text-sm font-medium">高级：并发与分片参数</span>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                单账号并发 / 重定向超时 / 分片大小与并发 / 无 UA 代理
-              </span>
-              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-            </summary>
+          <div className="space-y-3 border-t pt-4">
+            <h3 className="text-sm font-medium">并发与分片</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
               <div className="space-y-3">
                 <Label>单账号代理并发上限</Label>
@@ -202,8 +187,7 @@ export default function StrmRouteStrategyFields({
                 上行带宽紧张时可关闭，退回 302。
               </p>
             </div>
-          </details>
-        </div>
-      </details>
+          </div>
+      </div>
   );
 }

@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronDown, Filter } from "lucide-react";
 import axiosInstance from "@/lib/axios";
-import { CleanupPolicyCard } from "@/pages/strm-cleanup/CleanupPolicyCard";
 import type { Settings as SettingsType } from "./types";
 
 /** 低频/进阶配置默认折叠，标题带一行状态摘要。 */
@@ -189,7 +187,6 @@ export default function GeneralSettingsTab() {
   if (loading) return <div className="text-sm text-muted-foreground">加载中...</div>;
 
   const pathEncodingEnabled = data.enablePathEncoding !== false;
-  const strmPrefix = (data.strmPrefix || "").trim();
 
   return (
     <div className="space-y-5">
@@ -200,16 +197,6 @@ export default function GeneralSettingsTab() {
           <p className="text-xs text-muted-foreground mt-1">
             适用于所有账号的生活事件监控和全量扫描，任务级可单独覆盖
           </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
-          <span className="min-w-0 break-all">
-            播放地址前缀（STRM 前缀）：
-            <code className="font-mono">{strmPrefix || "未设置（自动使用内网 IP）"}</code>
-          </span>
-          <Link to="/settings/network" className="shrink-0 text-primary hover:underline">
-            去网络中心修改 →
-          </Link>
         </div>
 
         {/* 全局文件过滤 */}
@@ -251,220 +238,104 @@ export default function GeneralSettingsTab() {
 
       </section>
 
-      {/* 文件类型与 UA（低频，折叠） */}
-      <CollapsibleSection
-        title="高级：文件类型与 URL 编码"
-        description="保持默认即可；仅在需要特殊格式、自定义 UA 或排查 URL 解析问题时修改。"
-        summary={`视频 ${strmExtensionsInput.trim() ? strmExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 17} 项 · 元数据 ${downloadExtensionsInput.trim() ? downloadExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 6} 项 · URL 编码${pathEncodingEnabled ? "开" : "关"}`}
-      >
-        <div className="flex items-start gap-2 border-b pb-4">
-          <Checkbox
-            id="enable-path-encoding"
-            checked={pathEncodingEnabled}
-            onCheckedChange={(checked) =>
-              setData({ ...data, enablePathEncoding: checked === true })
-            }
-            className="mt-0.5"
-          />
-          <div className="space-y-1">
-            <label htmlFor="enable-path-encoding" className="text-sm cursor-pointer">
-              对 URL 中的账号、文件名等参数做编码（推荐开启）
-            </label>
-            <p className="text-xs text-muted-foreground">
-              关闭后参数原样写入 URL：文件名含 # / &amp; / ? / 空格 等字符时会破坏 URL 解析，仅在确有需要时关闭。
-            </p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label>User-Agent</Label>
-              <button
-                type="button"
-                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() => setData({ ...data, ["user-agent"]: DEFAULT_USER_AGENT })}
-              >
-                填入默认值
-              </button>
-            </div>
-            <Input
-              value={data["user-agent"] || ""}
-              onChange={(e) => setData({ ...data, ["user-agent"]: e.target.value })}
-              placeholder="留空使用内置默认 UA"
+      <details className="group rounded-md border">
+        <summary className="flex cursor-pointer list-none items-center gap-2 p-3 text-sm font-medium sm:p-5">
+          展开高级选项（URL 编码 / 扩展名 / UA / 限流 / 清理策略）
+          <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-5 border-t p-3 sm:p-5">
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="enable-path-encoding"
+              checked={pathEncodingEnabled}
+              onCheckedChange={(checked) => setData({ ...data, enablePathEncoding: checked === true })}
+              className="mt-0.5"
             />
-            <p className="text-xs text-muted-foreground">
-              访问 115 API 和后台任务时使用的兜底 UA；播放时优先使用播放器自己的 UA。
-              <span className="font-medium">留空使用内置默认 UA</span>，不会写回配置；需要显式配置时点「填入默认值」。
-            </p>
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label>STRM 文件扩展名</Label>
-              <button
-                type="button"
-                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() => setStrmExtensionsInput(DEFAULT_STRM_EXTENSIONS.join(", "))}
-              >
-                填入默认值
-              </button>
+            <div className="space-y-1">
+              <label htmlFor="enable-path-encoding" className="text-sm cursor-pointer">URL 参数编码（推荐开启）</label>
+              <p className="text-xs text-muted-foreground">关闭后文件名含 # / &amp; / ? / 空格时会破坏 URL 解析，仅在确有需要时关闭。</p>
             </div>
-            <Input
-              value={strmExtensionsInput}
-              onChange={(e) => setStrmExtensionsInput(e.target.value)}
-              placeholder={DEFAULT_STRM_EXTENSIONS.join(", ")}
-            />
-            <p className="text-xs text-muted-foreground">
-              逗号分隔，自动添加点号前缀；BDMV/STREAM 目录内的视频流不生成 STRM。
-              <span className="font-medium">留空使用内置默认 17 项</span>，不会写回配置；需要显式配置时点「填入默认值」。
-            </p>
           </div>
-          <div className="space-y-3 md:col-span-2">
-            <div className="flex items-center justify-between">
-              <Label>附带下载的元数据扩展名</Label>
-              <button
-                type="button"
-                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() => setDownloadExtensionsInput(DEFAULT_DOWNLOAD_EXTENSIONS.join(", "))}
-              >
-                填入默认值
-              </button>
-            </div>
-            <Input
-              value={downloadExtensionsInput}
-              onChange={(e) => setDownloadExtensionsInput(e.target.value)}
-              placeholder={DEFAULT_DOWNLOAD_EXTENSIONS.join(", ")}
-            />
-            <p className="text-xs text-muted-foreground">
-              逗号分隔，自动添加点号前缀。<span className="font-medium">留空 = 不下载任何附带文件</span>；
-              需要时点「填入默认值」（srt, ass, sub, nfo, jpg, png）。
-            </p>
-          </div>
-        </div>
-      </CollapsibleSection>
 
-      {/* 115 请求控制：QPM 分桶 + 并发 */}
-      <CollapsibleSection
-        title="115 请求控制"
-        description="按「账号 × 用途」分桶限流，避免扫描与播放互相抢占配额。保存后立即生效。"
-        summary={`扫描 ${data.rateLimit?.api115Qpm ?? 60}/分 · 播放 ${data.rateLimit?.playbackQpm ?? 120}/分 · 轮询 ${data.rateLimit?.lifeQpm ?? 60}/分`}
-      >
-        <div className="space-y-5">
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium">每账号配额（每分钟）</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>扫描与元数据</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={data.rateLimit?.api115Qpm ?? 60}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      rateLimit: { ...(data.rateLimit || {}), api115Qpm: Math.max(1, parseInt(e.target.value) || 60) },
-                    })
-                  }
-                />
-                <p className="text-xs text-muted-foreground">列目录、元数据读取，默认 60</p>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>STRM 扩展名</Label>
+                <button type="button" className="text-xs text-muted-foreground underline hover:text-foreground" onClick={() => setStrmExtensionsInput(DEFAULT_STRM_EXTENSIONS.join(", "))}>填入默认值</button>
               </div>
-              <div className="space-y-2">
-                <Label>播放取直链</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={data.rateLimit?.playbackQpm ?? 120}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      rateLimit: { ...(data.rateLimit || {}), playbackQpm: Math.max(1, parseInt(e.target.value) || 120) },
-                    })
-                  }
-                />
-                <p className="text-xs text-muted-foreground">起播与 seek 取链，默认 120</p>
+              <Input value={strmExtensionsInput} onChange={(e) => setStrmExtensionsInput(e.target.value)} placeholder={DEFAULT_STRM_EXTENSIONS.join(", ")} />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>元数据扩展名</Label>
+                <button type="button" className="text-xs text-muted-foreground underline hover:text-foreground" onClick={() => setDownloadExtensionsInput(DEFAULT_DOWNLOAD_EXTENSIONS.join(", "))}>填入默认值</button>
               </div>
-              <div className="space-y-2">
-                <Label>生活事件轮询</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={data.rateLimit?.lifeQpm ?? 60}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      rateLimit: { ...(data.rateLimit || {}), lifeQpm: Math.max(1, parseInt(e.target.value) || 60) },
-                    })
-                  }
-                />
-                <p className="text-xs text-muted-foreground">
-                  与监控页「轮询间隔」联动：10s 间隔约 6 次/分，默认 60 足够
-                </p>
+              <Input value={downloadExtensionsInput} onChange={(e) => setDownloadExtensionsInput(e.target.value)} placeholder={DEFAULT_DOWNLOAD_EXTENSIONS.join(", ")} />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <div className="flex items-center justify-between">
+                <Label>User-Agent</Label>
+                <button type="button" className="text-xs text-muted-foreground underline hover:text-foreground" onClick={() => setData({ ...data, ["user-agent"]: DEFAULT_USER_AGENT })}>填入默认值</button>
               </div>
+              <Input value={data["user-agent"] || ""} onChange={(e) => setData({ ...data, ["user-agent"]: e.target.value })} placeholder="留空使用内置默认" />
             </div>
           </div>
-          <div className="space-y-3 border-t pt-4">
-            <h3 className="text-sm font-medium">全局与并发</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>全局兜底上限（每分钟）</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  value={data.rateLimit?.globalCapQpm ?? 300}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      rateLimit: { ...(data.rateLimit || {}), globalCapQpm: Math.max(1, parseInt(e.target.value) || 300) },
-                    })
-                  }
-                />
-                <p className="text-xs text-muted-foreground">多账号叠加时的风控保护，默认 300</p>
-              </div>
-              <div className="space-y-2">
-                <Label>文件下载并发</Label>
-                <Input
-                  type="number"
-                  min="1"
-                  max="50"
-                  value={data.download?.downloadMaxConcurrent || 2}
-                  onChange={(e) =>
-                    setData({
-                      ...data,
-                      download: {
-                        ...(data.download || {}),
-                        downloadMaxConcurrent: parseInt(e.target.value) || 2,
-                      },
-                    })
-                  }
-                />
-                <p className="text-xs text-muted-foreground">同时下载元数据/关联文件的并发上限，默认 2</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </CollapsibleSection>
 
-      {/* 媒体库维护：STRM 清理策略（属于全量对账，不属于生活事件） */}
-      <section className="border rounded-md p-3 sm:p-5 space-y-4">
-        <div>
-          <h2 className="text-base font-medium">媒体库维护：STRM 清理策略</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            全量同步任务与手动扫描共用此策略；扫描与清理操作在{" "}
-            <Link to="/cleanup" className="text-primary hover:underline">STRM 清理</Link>{" "}
-            页执行。
-          </p>
+          <div className="space-y-2 border-t pt-4">
+            <h3 className="text-sm font-medium">115 请求控制（每分钟）</h3>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {([
+                ["api115Qpm", "扫描", 60],
+                ["playbackQpm", "播放", 120],
+                ["lifeQpm", "轮询", 60],
+                ["globalCapQpm", "全局兜底", 300],
+              ] as const).map(([key, label, def]) => (
+                <div className="space-y-1.5" key={key}>
+                  <Label>{label}</Label>
+                  <Input type="number" min="1" value={data.rateLimit?.[key] ?? def}
+                    onChange={(e) => setData({ ...data, rateLimit: { ...(data.rateLimit || {}), [key]: Math.max(1, parseInt(e.target.value) || def) } })} />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t pt-4">
+            <h3 className="text-sm font-medium">STRM 清理策略</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>自动清理模式</Label>
+                <select className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm" value={data.download?.fullSyncCleanupOrphans || "auto_clean"}
+                  onChange={(e) => setData({ ...data, download: { ...(data.download || {}), fullSyncCleanupOrphans: e.target.value } })}>
+                  <option value="off">关闭</option><option value="mark_only">仅标记</option><option value="auto_clean">自动清理</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>二次确认模式</Label>
+                <select className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm" value={data.cleanup?.confirmMode || "none"}
+                  onChange={(e) => setData({ ...data, cleanup: { ...(data.cleanup || {}), confirmMode: e.target.value as "none" | "plugin_ui" | "telegram" } })}>
+                  <option value="none">关闭</option><option value="plugin_ui">Web UI</option><option value="telegram">Telegram</option>
+                </select>
+              </div>
+              {([
+                ["maxThreshold", "删除绝对上限", 1000],
+                ["maxDirs", "涉及目录上限", 20],
+                ["stableThreshold", "稳定阈值", 5],
+              ] as const).map(([key, label, def]) => (
+                <div className="space-y-1.5" key={key}>
+                  <Label>{label}</Label>
+                  <Input type="number" min="1" value={data.cleanup?.[key] ?? def}
+                    onChange={(e) => setData({ ...data, cleanup: { ...(data.cleanup || {}), [key]: Math.max(1, parseInt(e.target.value) || def) } })} />
+                </div>
+              ))}
+              <div className="space-y-1.5">
+                <Label>比例上限（%）</Label>
+                <Input type="number" min="1" max="100" value={Math.round((data.cleanup?.maxRatio ?? 0.1) * 100)}
+                  onChange={(e) => setData({ ...data, cleanup: { ...(data.cleanup || {}), maxRatio: Math.min(100, Math.max(1, parseInt(e.target.value) || 10)) / 100 } })} />
+              </div>
+            </div>
+          </div>
         </div>
-        <CleanupPolicyCard
-          compact
-          hideSave
-          data={data}
-          setData={setData}
-          saving={saving}
-          onSave={async () => {
-            await onSave();
-            return true;
-          }}
-        />
-      </section>
+      </details>
 
       <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background/95 py-3 backdrop-blur-sm">
         <Button disabled={saving} onClick={onSave} className="flex-1 sm:flex-initial">

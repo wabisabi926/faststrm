@@ -21,8 +21,12 @@ import { useAccountAlertsConfig } from "@/hooks/useAccountAlertsConfig";
  */
 export default function AccountAlertsPage({
   embedded = false,
+  hideSave = false,
+  onRegisterSave,
 }: {
   embedded?: boolean;
+  hideSave?: boolean;
+  onRegisterSave?: (fn: () => Promise<void>) => void;
 } = {}) {
   const { config, loaded, saving, error, success, reload, save, update, clearFeedback } =
     useAccountAlertsConfig();
@@ -37,6 +41,8 @@ export default function AccountAlertsPage({
       "账号告警设置保存成功"
     );
   };
+
+  useEffect(() => { onRegisterSave?.(() => handleSave()); }, [onRegisterSave, handleSave]);
 
   return (
     <div className={`${embedded ? "" : "mx-auto max-w-5xl"} space-y-6`}>
@@ -153,9 +159,11 @@ export default function AccountAlertsPage({
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => void handleSave()} disabled={!loaded || saving} size="sm">
+            {!hideSave && (
+              <Button onClick={() => void handleSave()} disabled={!loaded || saving} size="sm">
               {saving ? "保存中..." : "保存账号告警设置"}
             </Button>
+            )}
             <Button onClick={() => void reload()} disabled={saving} variant="outline" size="sm">
               <RefreshCw className="h-4 w-4 mr-1" />
               重新加载
