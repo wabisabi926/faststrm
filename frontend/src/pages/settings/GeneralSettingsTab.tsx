@@ -1,10 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronDown, Filter } from "lucide-react";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { getCurrentAccessOrigin } from "@/lib/appBase";
+import { getPublicBaseUrlWarning, getStrmPrefixWarning } from "@/lib/prefixCheck";
 import axiosInstance from "@/lib/axios";
 import type { Settings as SettingsType } from "./types";
 
@@ -75,13 +81,17 @@ const parseMb = (raw: string) => {
 
 /**
  * 设置 → 基础：STRM 生成（全局文件过滤 / URL 编码）、文件类型与 User-Agent、115 请求控制。
- * STRM 前缀与网络相关配置在「网络中心」；播放路由策略在「播放与 Emby」。
+ * STRM 前缀、访问地址与 IPv6 已合并进本页；播放路由策略在「播放与 Emby」。
  */
 export default function GeneralSettingsTab() {
   const [data, setData] = useState<SettingsType>({});
   const [initialData, setInitialData] = useState<SettingsType>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [networkStatus, setNetworkStatus] = useState<{ listenAddr?: string; effectiveIPv6?: boolean; source?: string; restartRequired?: boolean } | null>(null);
+  const [proxyStatus, setProxyStatus] = useState<{ running?: boolean; listenAddr?: string; addr?: string; allowIPv6?: boolean } | null>(null);
+  const [confirmWebIPv6Open, setConfirmWebIPv6Open] = useState(false);
+  const [confirmProxyIPv6Open, setConfirmProxyIPv6Open] = useState(false);
 
   const [strmExtensionsInput, setStrmExtensionsInput] = useState("");
   const [downloadExtensionsInput, setDownloadExtensionsInput] = useState("");
@@ -115,6 +125,21 @@ export default function GeneralSettingsTab() {
       cancelled = true;
     };
   }, []);
+
+  const loadStatus = useCallback(async () => {
+    try {
+      const [netResp, proxyResp] = await Promise.all([
+        axiosInstance.get("/api/network/status").catch(() => null),
+        axiosInstance.get("/api/emby/proxy/status").catch(() => null),
+      ]);
+      setNetworkStatus(netResp?.data || null);
+      setProxyStatus(proxyResp?.data || null);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => { void loadStatus(); }, [loadStatus]);
 
   const buildSaveData = () => {
     const strmExtensions = parseExts(strmExtensionsInput);
@@ -154,6 +179,13 @@ export default function GeneralSettingsTab() {
 
     if (!same(data.rateLimit, initialData.rateLimit)) patch.rateLimit = data.rateLimit;
     if (!same(data.cleanup, initialData.cleanup)) patch.cleanup = data.cleanup;
+    const strmPrefix = (data.strmPrefix ?? "").trim();
+    if (!same(strmPrefix, (initialData.strmPrefix ?? "").trim())) patch.strmPrefix = strmPrefix;
+    const publicBaseUrl = (data.publicBaseUrl ?? "").trim().replace(/\/+$/, "");
+    if (!same(publicBaseUrl, (initialData.publicBaseUrl ?? "").trim().replace(/\/+$/, ""))) patch.publicBaseUrl = publicBaseUrl;
+    if ((data.network?.allowWebIPv6 ?? false) !== (initialData.network?.allowWebIPv6 ?? false)) {
+      patch.network = { allowWebIPv6: data.network?.allowWebIPv6 ?? false };
+    }
 
     return patch;
   };
@@ -175,7 +207,24 @@ export default function GeneralSettingsTab() {
         // 刷新基线失败时保留旧基线
       }
       const savedMsg = typeof resp.data?.message === "string" ? resp.data.message : "";
-      toast.success(savedMsg || "保存成功");
+      if (resp.data?.restartRequired) toast.warning(savedMsg || "设置已保存，重启 FastStrm 后生效");
+      else toast.success(savedMsg || "保存成功");
+      const warnings: unknown = resp.data?.warnings;
+      if (Array.isArray(warnings)) {
+        for (const w of warnings) if (typeof w === "string" && w.trim()) toast.warning(w, { duration: 8000 });
+      }
+      // Emby 反代 IPv6 走独立接口，保存后热重启；失败回滚
+      if ((data.emby?.proxyAllowIPv6 ?? false) !== (initialData.emby?.proxyAllowIPv6 ?? false)) {
+        try {
+          const embyResp = await axiosInstance.post("/api/emby/settings", { proxyAllowIPv6: data.emby?.proxyAllowIPv6 ?? false });
+          if (embyResp.data?.success === false) throw new Error("保存失败");
+        } catch (proxyErr) {
+          console.error("反代 IPv6 切换失败:", proxyErr);
+          toast.error("Emby 反代 IPv6 切换失败，已恢复原设置");
+          setData((prev) => ({ ...prev, emby: { ...prev.emby, proxyAllowIPv6: initialData.emby?.proxyAllowIPv6 ?? false } }));
+        }
+      }
+      await loadStatus();
     } catch (error: unknown) {
       const apiError = error as { response?: { data?: { message?: string; error?: string } } };
       toast.error(apiError.response?.data?.message || apiError.response?.data?.error || "保存失败");
@@ -187,6 +236,11 @@ export default function GeneralSettingsTab() {
   if (loading) return <div className="text-sm text-muted-foreground">加载中...</div>;
 
   const pathEncodingEnabled = data.enablePathEncoding !== false;
+  const allowWebIPv6 = data.network?.allowWebIPv6 ?? false;
+  const proxyAllowIPv6 = data.emby?.proxyAllowIPv6 ?? false;
+  const embyProxyPort = data.emby?.proxyPort ?? 0;
+  const strmPrefixWarning = getStrmPrefixWarning(data.strmPrefix || "");
+  const publicBaseUrlWarning = getPublicBaseUrlWarning(data.publicBaseUrl || "");
 
   return (
     <div className="space-y-5">
@@ -197,6 +251,19 @@ export default function GeneralSettingsTab() {
           <p className="text-xs text-muted-foreground mt-1">
             适用于所有账号的生活事件监控和全量扫描，任务级可单独覆盖
           </p>
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="strmPrefix">STRM 前缀（播放地址）</Label>
+            <button type="button" className="mini text-xs text-muted-foreground underline hover:text-foreground" onClick={() => {
+              const current = getCurrentAccessOrigin();
+              if (current) setData({ ...data, strmPrefix: current });
+            }}>填入当前地址</button>
+          </div>
+          <Input id="strmPrefix" value={data.strmPrefix || ""} onChange={(e) => setData({ ...data, strmPrefix: e.target.value })} placeholder="http://192.168.1.10:8090" />
+          <p className="text-xs text-muted-foreground">留空时自动使用本机局域网 IP；公网访问建议填 DDNS 域名，不建议写会变化的 IPv6 地址。修改后已有 STRM 不会自动更新。</p>
+          {strmPrefixWarning && <p className="text-xs text-amber-600 dark:text-amber-500">{strmPrefixWarning}</p>}
         </div>
 
         {/* 全局文件过滤 */}
@@ -236,6 +303,46 @@ export default function GeneralSettingsTab() {
           </div>
         </div>
 
+      </section>
+
+      <section className="border rounded-md p-3 sm:p-5 space-y-4">
+        <h2 className="text-base font-medium">访问与回调</h2>
+        <div className="row flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>当前监听：主服务 {networkStatus?.listenAddr || "-"} · {networkStatus?.effectiveIPv6 ? "IPv4 + IPv6" : "IPv4 only"}</span>
+          <span>反代 {embyProxyPort > 0 ? (proxyStatus?.running ? (proxyStatus.allowIPv6 ? "IPv4 + IPv6" : "IPv4 only") : "未运行") : "未启用"}</span>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="publicBaseUrl">回调地址（可选）</Label>
+          <Input id="publicBaseUrl" value={data.publicBaseUrl || ""} onChange={(e) => setData({ ...data, publicBaseUrl: e.target.value })} placeholder="留空 · 自动使用 STRM 前缀" />
+          <p className="text-xs text-muted-foreground">仅在通过网关或域名生成 Emby 回调地址时需要填写，不影响 STRM 前缀。</p>
+          {publicBaseUrlWarning && <p className="text-xs text-amber-600 dark:text-amber-500">{publicBaseUrlWarning}</p>}
+        </div>
+      </section>
+
+      <section className="border rounded-md p-3 sm:p-5 space-y-4">
+        <h2 className="text-base font-medium">IPv6 监听</h2>
+        <div className="warn bg-amber-500/10 text-amber-700 dark:text-amber-400 rounded-md px-3 py-2 text-xs">默认关闭，仅 IPv4。IPv6 没有 NAT，开启后端口会直接暴露到公网；仅确有需要时开启，并请设置强管理员密码。</div>
+        <div className="flex items-start gap-2">
+          <input id="allowWebIPv6" type="checkbox" className="mt-1 h-4 w-4" checked={allowWebIPv6} onChange={(e) => {
+            if (!e.target.checked) { setData({ ...data, network: { ...data.network, allowWebIPv6: false } }); return; }
+            setConfirmWebIPv6Open(true);
+          }} />
+          <div className="space-y-1">
+            <label htmlFor="allowWebIPv6" className="text-sm cursor-pointer">允许 Web 服务监听 IPv6（8090，需重启应用）</label>
+            {networkStatus?.restartRequired && <p className="text-xs text-amber-600">开关已修改：请重启 FastStrm 后生效。</p>}
+          </div>
+        </div>
+        <div className="flex items-start gap-2">
+          <input id="allowProxyIPv6" type="checkbox" className="mt-1 h-4 w-4" disabled={embyProxyPort <= 0} checked={proxyAllowIPv6} onChange={(e) => {
+            if (!e.target.checked) { setData({ ...data, emby: { ...data.emby, proxyAllowIPv6: false } }); return; }
+            setConfirmProxyIPv6Open(true);
+          }} />
+          <div className="space-y-1">
+            <label htmlFor="allowProxyIPv6" className="text-sm cursor-pointer">允许 Emby 反代监听 IPv6（{embyProxyPort > 0 ? embyProxyPort : "未启用"}，保存即生效）</label>
+            {embyProxyPort <= 0 && <p className="text-xs text-muted-foreground">请先在「播放与 Emby」启用反向代理。</p>}
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">公网访问建议用 DDNS 域名或隧道；家庭宽带 IPv6 前缀会变化。<a href="https://github.com/wabisabi926/faststrm/wiki" target="_blank" rel="noreferrer" className="text-primary hover:underline">查看文档</a></p>
       </section>
 
       <details className="group rounded-md border">
@@ -336,6 +443,21 @@ export default function GeneralSettingsTab() {
           </div>
         </div>
       </details>
+
+      <AlertDialog open={confirmWebIPv6Open} onOpenChange={setConfirmWebIPv6Open}>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>允许 Web 服务监听 IPv6？</AlertDialogTitle>
+          <AlertDialogDescription>开启后 8090 将同时监听公网 IPv6。IPv6 没有 NAT，任何能路由到本机的设备都可能访问管理台与 /api/strm。请使用强管理员密码，保存后需重启 FastStrm 生效。</AlertDialogDescription>
+        </AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction onClick={() => { setData({ ...data, network: { ...data.network, allowWebIPv6: true } }); setConfirmWebIPv6Open(false); }}>我已了解风险，仍要开启</AlertDialogAction>
+        </AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={confirmProxyIPv6Open} onOpenChange={setConfirmProxyIPv6Open}>
+        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>允许 Emby 反代监听 IPv6？</AlertDialogTitle>
+          <AlertDialogDescription>开启后反代端口 {embyProxyPort} 将监听公网 IPv6。IPv6 没有 NAT，任何能路由到本机的客户端都可能访问该端口。保存后立即热重启生效。</AlertDialogDescription>
+        </AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction onClick={() => { setData({ ...data, emby: { ...data.emby, proxyAllowIPv6: true } }); setConfirmProxyIPv6Open(false); }}>我已了解风险，仍要开启</AlertDialogAction>
+        </AlertDialogFooter></AlertDialogContent>
+      </AlertDialog>
 
       <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background/95 py-3 backdrop-blur-sm">
         <Button disabled={saving} onClick={onSave} className="flex-1 sm:flex-initial">

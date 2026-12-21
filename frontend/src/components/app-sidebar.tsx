@@ -10,7 +10,6 @@ import {
   Gauge,
   Github,
   BellRing,
-  Network,
   PlayCircle,
   ShieldCheck,
   SlidersHorizontal,
@@ -65,7 +64,6 @@ const navGroups: Array<{ label?: string; items: NavItem[] }> = [
     label: "设置",
     items: [
       { title: "基础", url: "/settings", icon: SlidersHorizontal },
-      { title: "网络中心", url: "/settings/network", icon: Network },
       { title: "播放与 Emby", url: "/settings/playback", icon: PlayCircle },
       { title: "生活事件监控", url: "/settings/monitor", icon: Activity },
       { title: "通知中心", url: "/settings/notify", icon: BellRing },
@@ -76,7 +74,7 @@ const navGroups: Array<{ label?: string; items: NavItem[] }> = [
 
 function isNavActive(url: string, pathname: string): boolean {
   if (url === "/") return pathname === "/";
-  // 基础（/settings）不能把 /settings/network 等子页也点亮
+  // 基础（/settings）只匹配自身，其他分组各自点亮
   if (url === "/settings") return pathname === "/settings";
   // 日志详情从任务记录打开，归属于任务记录
   if (url === "/history") return pathname === "/history" || pathname.startsWith("/log/");

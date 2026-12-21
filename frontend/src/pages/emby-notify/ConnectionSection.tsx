@@ -3,7 +3,6 @@
 // 详见 v1.1.1 改进任务清单 T4。
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -158,11 +157,7 @@ export function ConnectionSection({
               </div>
 
               <div className="text-xs text-muted-foreground leading-relaxed">
-                IPv6 监听：{settings.proxyAllowIPv6 ? "已开启（双栈）" : "默认关闭（仅 IPv4）"} · 安全开关在{" "}
-                <Link to="/settings/network" className="underline underline-offset-2 hover:text-foreground">
-                  设置 → 网络中心
-                </Link>{" "}
-                中统一管理。
+                IPv6 监听：{settings.proxyAllowIPv6 ? "已开启（双栈）" : "默认关闭（仅 IPv4）"}（在「基础」页修改）。
               </div>
 
               <label htmlFor="externalPlayerToggle" className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none">

@@ -29,7 +29,7 @@ export default function App() {
               <Route path="/account" element={<AccountPage />} />
               <Route path="/task" element={<TaskPage />} />
               <Route path="/settings" element={<SettingsPage section="general" />} />
-              <Route path="/settings/network" element={<SettingsPage section="network" />} />
+              <Route path="/settings/network" element={<Navigate to="/settings" replace />} />
               <Route path="/settings/playback" element={<SettingsPage section="playback" />} />
               <Route path="/settings/monitor" element={<SettingsPage section="monitor" />} />
               <Route path="/settings/notify" element={<SettingsPage section="notify" />} />

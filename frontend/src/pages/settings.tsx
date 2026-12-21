@@ -2,7 +2,6 @@ import { useEffect, type ReactElement } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { SettingsShell, type SettingsSection } from "./settings/SettingsShell";
 import GeneralSettingsTab from "./settings/GeneralSettingsTab";
-import NetworkCenterTab from "./settings/NetworkCenterTab";
 import PlaybackSettingsTab from "./settings/PlaybackSettingsTab";
 import MonitorSettingsPage from "./settings/MonitorSettingsPage";
 import NotifySettingsTab from "./settings/NotifySettingsTab";
@@ -10,7 +9,6 @@ import SecurityMaintenanceTab from "./settings/SecurityMaintenanceTab";
 
 const SECTION_COMPONENTS: Record<SettingsSection, () => ReactElement> = {
   general: GeneralSettingsTab,
-  network: NetworkCenterTab,
   playback: PlaybackSettingsTab,
   monitor: MonitorSettingsPage,
   notify: NotifySettingsTab,

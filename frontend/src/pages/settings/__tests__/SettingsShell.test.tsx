@@ -4,15 +4,15 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { SettingsShell, SETTINGS_TABS } from "../SettingsShell";
 
 describe("SettingsShell", () => {
-  it("展示当前分组标题、说明与窄屏页签，并定义 6 个分组路径", () => {
+  it("展示当前分组标题、说明与窄屏页签，并定义 5 个分组路径", () => {
     render(
-      <MemoryRouter initialEntries={["/settings/network"]}>
+      <MemoryRouter initialEntries={["/settings"]}>
         <Routes>
           <Route
-            path="/settings/network"
+            path="/settings"
             element={
-              <SettingsShell active="network">
-                <div>network content</div>
+              <SettingsShell active="general">
+                <div>general content</div>
               </SettingsShell>
             }
           />
@@ -22,17 +22,16 @@ describe("SettingsShell", () => {
 
     expect(SETTINGS_TABS.map((t) => [t.id, t.path])).toEqual([
       ["general", "/settings"],
-      ["network", "/settings/network"],
       ["playback", "/settings/playback"],
       ["monitor", "/settings/monitor"],
       ["notify", "/settings/notify"],
       ["security", "/settings/account"],
     ]);
-    expect(screen.getByRole("heading", { name: "网络中心" })).toBeInTheDocument();
-    expect(screen.getByText("访问地址、IPv6 与公网访问")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "基础" })).toBeInTheDocument();
+    expect(screen.getByText("STRM 生成、网络访问与请求控制")).toBeInTheDocument();
     const tablist = screen.getByRole("tablist", { name: "设置分组" });
     expect(tablist).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /网络中心/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("network content")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /基础/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("general content")).toBeInTheDocument();
   });
 });

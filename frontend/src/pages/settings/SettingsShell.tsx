@@ -13,7 +13,6 @@ import { PageTabs } from "@/components/page-tabs";
 
 export type SettingsSection =
   | "general"
-  | "network"
   | "playback"
   | "monitor"
   | "notify"
@@ -33,14 +32,7 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
     label: "基础",
     path: "/settings",
     icon: SlidersHorizontal,
-    description: "STRM 生成、文件类型与请求控制",
-  },
-  {
-    id: "network",
-    label: "网络中心",
-    path: "/settings/network",
-    icon: Network,
-    description: "访问地址、IPv6 与公网访问",
+    description: "STRM 生成、网络访问与请求控制",
   },
   {
     id: "playback",

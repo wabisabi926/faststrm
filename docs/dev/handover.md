@@ -182,3 +182,8 @@ git status --short && git log --oneline -5
 - 播放与 Emby：高级选项改单层 details，STRM 路由策略字段平铺并入。
 - 通知中心：Telegram 与账号告警同页，子组件注册保存函数，页面统一一个保存按钮。
 - 生活事件：旧 STRM 扩展搜索目录平铺进高级选项，无嵌套 details。
+
+## 13. 网络中心并入基础（定稿，未提交）
+- 侧边栏由 6 项收敛为 5 项：基础 / 播放与 Emby / 生活事件监控 / 通知中心 / 账号与安全；`/settings/network` 重定向到 `/settings`。
+- STRM 前缀、回调地址、8090/8097 双 IPv6 开关、公网访问提示全部并入 `GeneralSettingsTab`；`NetworkCenterTab.tsx` 删除。
+- 基础页单页保存：先 POST `/api/settings`（含 strmPrefix/publicBaseUrl/network），再按差异 POST `/api/emby/settings`（proxyAllowIPv6，失败回滚），最后刷新监听状态。
