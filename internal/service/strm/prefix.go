@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -68,6 +69,30 @@ func DetectLANIP() string {
 	return ""
 }
 
+// DetectGlobalIPv6 返回本机首个可用的公网 IPv6 地址（全局单播，排除回环/链路本地/私网 ULA）；
+// 无可用地址时返回空串。用于纯 IPv6 公网环境下 allowWebIPv6 开启时的 STRM 前缀兜底。
+func DetectGlobalIPv6() string {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return ""
+	}
+	for _, a := range addrs {
+		ipnet, ok := a.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip := ipnet.IP
+		if ip == nil || ip.To4() != nil {
+			continue
+		}
+		if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsPrivate() || !ip.IsGlobalUnicast() {
+			continue
+		}
+		return ip.String()
+	}
+	return ""
+}
+
 // ResolveStrmPrefix 按优先级从候选列表里挑选可用的 STRM 前缀。
 //
 // 参数：
@@ -82,6 +107,12 @@ func DetectLANIP() string {
 // 注意：本函数不会返回回环/0.0.0.0 前缀，宁可返回空让上层报错，
 // 也不生成一个「看似成功、实则播不了」的 STRM。
 func ResolveStrmPrefix(candidates []string, port int) (prefix string, source string) {
+	return ResolveStrmPrefixWithIPv6(candidates, port, false)
+}
+
+// ResolveStrmPrefixWithIPv6 与 ResolveStrmPrefix 相同，但当 allowIPv6=true 且没有可用 IPv4 时，
+// 会回退到本机公网 IPv6 地址并生成带方括号的前缀（如 http://[240e::1]:8090）。
+func ResolveStrmPrefixWithIPv6(candidates []string, port int, allowIPv6 bool) (prefix string, source string) {
 	for _, c := range candidates {
 		c = strings.TrimSpace(c)
 		if IsUnusablePrefix(c) {
@@ -94,6 +125,14 @@ func ResolveStrmPrefix(candidates []string, port int) (prefix string, source str
 			port = defaultServicePort
 		}
 		return fmt.Sprintf("http://%s:%d", ip, port), "auto_lan_ip"
+	}
+	if allowIPv6 {
+		if ip := DetectGlobalIPv6(); ip != "" {
+			if port <= 0 {
+				port = defaultServicePort
+			}
+			return "http://" + net.JoinHostPort(ip, strconv.Itoa(port)), "auto_ipv6"
+		}
 	}
 	return "", "unresolved"
 }

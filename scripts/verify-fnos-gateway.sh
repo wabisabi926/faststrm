@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# 飞牛 fnOS dev 包网关验证脚本
-# 用法：sudo ./verify-fnos-gateway.sh [NAS_IP] [SOCKET_PATH]
-#   NAS_IP       本机局域网 IP 或 127.0.0.1，默认 127.0.0.1
-#   SOCKET_PATH  默认自动探测 /var/apps/faststrm/target/app.sock
+# 飞牛 fnOS 网关 + 双端口 IPv4/IPv6 验证脚本
+# 用法：sudo ./verify-fnos-gateway.sh [NAS_IP] [SOCKET_PATH] [SETTINGS_JSON]
+#   NAS_IP         本机局域网 IP 或 127.0.0.1，默认 127.0.0.1
+#   SOCKET_PATH    默认自动探测 /var/apps/faststrm/target/app.sock
+#   SETTINGS_JSON  默认 /app_data/faststrm/config/settings.json（用于读取 proxyPort 与 IPv6 开关）
+#
+# 说明：脚本只读检查，不会修改任何配置；IPv6 开关以 settings.json 中的配置为准：
+#   network.allowWebIPv6（8090） / emby.proxyAllowIPv6 + emby.proxyPort（反代，如 8087）
 
 set -uo pipefail
 
 NAS_IP="${1:-127.0.0.1}"
-SOCK="${2:-${FASTSTRM_GATEWAY_SOCKET:-}}"
+SOCK="${2:-${FNNAS_GATEWAY_SOCKET:-${FASTSTRM_GATEWAY_SOCKET:-}}}"
+SETTINGS_JSON="${3:-/app_data/faststrm/config/settings.json}"
 FAIL=0
 
 pass() { echo "✅ $*"; }
@@ -18,36 +23,87 @@ if [ -z "${SOCK}" ]; then
   SOCK="$(find /var/apps/faststrm /app_data/faststrm -name app.sock -type s 2>/dev/null | head -n 1 || true)"
 fi
 
+# ---- 读取 settings.json 中的端口与 IPv6 开关（python3 优先，否则 grep 兜底） ----
+ALLOW_WEB_V6="false"
+ALLOW_PROXY_V6="false"
+PROXY_PORT="0"
+if [ -r "${SETTINGS_JSON}" ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    eval "$(python3 - "${SETTINGS_JSON}" <<'PY'
+import json, sys
+try:
+    s = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    s = {}
+net = s.get("network") or {}
+emby = s.get("emby") or {}
+print("ALLOW_WEB_V6=%s" % ("true" if net.get("allowWebIPv6") else "false"))
+print("ALLOW_PROXY_V6=%s" % ("true" if emby.get("proxyAllowIPv6") else "false"))
+print("PROXY_PORT=%d" % int(emby.get("proxyPort") or 0))
+PY
+)"
+  else
+    grep -q '"allowWebIPv6"[[:space:]]*:[[:space:]]*true' "${SETTINGS_JSON}" && ALLOW_WEB_V6="true"
+    grep -q '"proxyAllowIPv6"[[:space:]]*:[[:space:]]*true' "${SETTINGS_JSON}" && ALLOW_PROXY_V6="true"
+    PROXY_PORT="$(grep -oE '"proxyPort"[[:space:]]*:[[:space:]]*[0-9]+' "${SETTINGS_JSON}" | grep -oE '[0-9]+$' | head -n 1 || echo 0)"
+  fi
+else
+  info "未找到 ${SETTINGS_JSON}，按默认（IPv6 全关、无反代端口）检查"
+fi
+
 info "NAS_IP=${NAS_IP}"
 info "SOCK=${SOCK:-<not found>}"
+info "allowWebIPv6=${ALLOW_WEB_V6}  proxyAllowIPv6=${ALLOW_PROXY_V6}  proxyPort=${PROXY_PORT}"
 
+# ---- 1) Socket 权限（官方示例 0666，允许飞牛网关进程连接） ----
 if [ -n "${SOCK}" ] && [ -S "${SOCK}" ]; then
   MODE="$(stat -c '%a' "${SOCK}" 2>/dev/null || echo '?')"
-  if [ "${MODE}" = "600" ]; then
-    pass "gateway socket exists, mode 600: ${SOCK}"
+  if [ "${MODE}" = "666" ]; then
+    pass "gateway socket exists, mode 666: ${SOCK}"
   else
-    fail "gateway socket mode=${MODE}, expected 600: ${SOCK}"
+    fail "gateway socket mode=${MODE}, expected 666: ${SOCK}（非 666 时飞牛网关可能无法连接）"
   fi
 else
   fail "gateway socket not found or not a socket"
 fi
 
-# 1) 监听地址：只允许 IPv4，不能出现 [::] / :::
-SS_OUT="$(ss -tlnp 2>/dev/null || true)"
-for port in 8090 8097; do
+# ---- 2) 监听矩阵：8090 与反代端口（按开关检查 IPv4/IPv6） ----
+SS_OUT="$(ss -lntp 2>/dev/null || true)"
+SS_V6="$(ss -6lntp 2>/dev/null || true)"
+
+check_port() {
+  local port="$1" allow_v6="$2" label="$3"
   if echo "${SS_OUT}" | grep -Eq "(:|\\])${port}[[:space:]]"; then
-    if echo "${SS_OUT}" | grep -Eq "\\[::\\]:${port}[[:space:]]|:::${port}[[:space:]]|\\[::\\]:${port}$"; then
-      fail "port ${port} is listening on public IPv6"
+    pass "${label} ${port} listening:"
+    echo "${SS_OUT}" | grep -E "(:|\\])${port}[[:space:]]" | sed 's/^/    /'
+  else
+    fail "${label} ${port} not listening"
+    return
+  fi
+  if echo "${SS_V6}" | grep -Eq "(:|\\])${port}[[:space:]]"; then
+    if [ "${allow_v6}" = "true" ]; then
+      pass "${label} ${port} IPv6 enabled (switch on):"
+      echo "${SS_V6}" | grep -E "(:|\\])${port}[[:space:]]" | sed 's/^/    /'
     else
-      pass "port ${port} listening (IPv4 only or expected)"
-      echo "${SS_OUT}" | grep -E "(:|\\])${port}[[:space:]]" | sed 's/^/    /'
+      fail "${label} ${port} has IPv6 listener but switch is off"
     fi
   else
-    info "port ${port} not listening (8097 is optional)"
+    if [ "${allow_v6}" = "true" ]; then
+      fail "${label} ${port} switch is on but no IPv6 listener (是否未重启？)"
+    else
+      pass "${label} ${port} has no IPv6 listener (switch off)"
+    fi
   fi
-done
+}
 
-# 2) 8090 直接入口
+check_port 8090 "${ALLOW_WEB_V6}" "web(8090)"
+if [ "${PROXY_PORT}" -gt 0 ] 2>/dev/null; then
+  check_port "${PROXY_PORT}" "${ALLOW_PROXY_V6}" "emby-proxy"
+else
+  info "emby.proxyPort=0（反代未启用）"
+fi
+
+# ---- 3) 8090 直接入口 ----
 ROOT_CODE="$(curl -sS -o /tmp/faststrm-root.html -w '%{http_code}' --max-time 5 "http://${NAS_IP}:8090/" || echo 000)"
 if [ "${ROOT_CODE}" = "200" ]; then
   pass "8090 root HTTP 200"
@@ -67,13 +123,13 @@ else
   fail "8090 /api/health HTTP ${HEALTH_CODE}"
 fi
 
-# 3) Unix Socket 网关入口（需要 root 或 socket 所属用户）
+# ---- 4) Unix Socket 网关入口（需要 root 或 socket 所属用户） ----
 if [ -n "${SOCK}" ] && [ -S "${SOCK}" ]; then
   GW_HEALTH="$(curl -sS --unix-socket "${SOCK}" -o /dev/null -w '%{http_code}' --max-time 5 "http://localhost/app/faststrm/api/health" || echo 000)"
   if [ "${GW_HEALTH}" = "200" ]; then
     pass "gateway /app/faststrm/api/health HTTP 200"
   else
-    fail "gateway /app/faststrm/api/health HTTP ${GW_HEALTH} (需要 root 读 0600 socket?)"
+    fail "gateway /app/faststrm/api/health HTTP ${GW_HEALTH} (检查主服务 8090 是否存活)"
   fi
 
   GW_BAD="$(curl -sS --unix-socket "${SOCK}" -o /dev/null -w '%{http_code}' --max-time 5 "http://localhost/api/health" || echo 000)"
@@ -89,9 +145,15 @@ if [ -n "${SOCK}" ] && [ -S "${SOCK}" ]; then
   else
     fail "gateway index missing <base href=\"/app/faststrm/\">"
   fi
+  GW_LOGO="$(curl -sS --unix-socket "${SOCK}" -o /dev/null -w '%{http_code}' --max-time 5 "http://localhost/app/faststrm/logo.png" || echo 000)"
+  if [ "${GW_LOGO}" = "200" ]; then
+    pass "gateway /app/faststrm/logo.png HTTP 200"
+  else
+    fail "gateway /app/faststrm/logo.png HTTP ${GW_LOGO}"
+  fi
 fi
 
-# 4) 直连 TCP 伪造网关 Header 不应提升权限（无 token 应仍被鉴权拒绝）
+# ---- 5) 直连 TCP 伪造网关 Header 不应提升权限 ----
 SPOOF_CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 \
   -H 'X-Trim-Userid: 1000' -H 'X-Trim-Username: admin' -H 'X-Trim-Isadmin: true' \
   "http://${NAS_IP}:8090/api/settings" || echo 000)"

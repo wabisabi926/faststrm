@@ -19,10 +19,32 @@ func TestSPAHandlerRootInjectsRootBase(t *testing.T) {
 func TestSPAHandlerGatewayInjectsGatewayBase(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/login", nil)
-	req = req.WithContext(WithGatewayBase(req.Context(), "/app/faststrm/"))
+	req.Header.Set(gatewayPrefixHeader, "/app/faststrm/")
 	SPAHandler()(rec, req)
 	if !strings.Contains(rec.Body.String(), `<base href="/app/faststrm/">`) {
 		t.Fatalf("body missing gateway base: %s", rec.Body.String())
+	}
+}
+
+func TestSPAHandlerIgnoresInvalidGatewayBaseHeader(t *testing.T) {
+	for _, bad := range []string{
+		"/app/faststrm",
+		"app/faststrm/",
+		"/app/../etc/",
+		`/app/x"><script>alert(1)</script>/`,
+		"/app//faststrm/",
+		"/app/faststrm/x y/",
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/login", nil)
+		req.Header.Set(gatewayPrefixHeader, bad)
+		SPAHandler()(rec, req)
+		if !strings.Contains(rec.Body.String(), `<base href="/">`) {
+			t.Fatalf("bad header %q should fall back to root base", bad)
+		}
+		if strings.Contains(rec.Body.String(), "script>alert") {
+			t.Fatalf("bad header %q injected into html", bad)
+		}
 	}
 }
 

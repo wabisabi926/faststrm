@@ -1,6 +1,9 @@
 package strm
 
-import "testing"
+import (
+	"net"
+	"testing"
+)
 
 func TestIsUnusablePrefix(t *testing.T) {
 	unusable := []string{
@@ -27,6 +30,8 @@ func TestIsUnusablePrefix(t *testing.T) {
 		"https://media.example.com",
 		"https://media.example.com:8443/faststrm",
 		"http://172.16.3.4",
+		"http://[240e:1234:5678::1]:8090",
+		"https://[2001:db8::10]:8443",
 	}
 	for _, p := range usable {
 		if IsUnusablePrefix(p) {
@@ -66,6 +71,34 @@ func TestResolveStrmPrefix_FallsBackToLANIP(t *testing.T) {
 		}
 	default:
 		t.Fatalf("unexpected source %q", source)
+	}
+}
+
+func TestResolveStrmPrefixWithIPv6_ConfiguredIPv6Kept(t *testing.T) {
+	got, source := ResolveStrmPrefixWithIPv6([]string{"http://[240e:1234::1]:8090/"}, 8090, true)
+	if source != "configured" {
+		t.Fatalf("source = %q, want configured", source)
+	}
+	if got != "http://[240e:1234::1]:8090" {
+		t.Fatalf("prefix = %q, want bracketed IPv6 prefix", got)
+	}
+}
+
+func TestDetectGlobalIPv6Format(t *testing.T) {
+	ip := DetectGlobalIPv6()
+	if ip == "" {
+		t.Skip("no global IPv6 address on this host")
+	}
+	parsed := net.ParseIP(ip)
+	if parsed == nil || parsed.To4() != nil {
+		t.Fatalf("DetectGlobalIPv6 returned invalid IPv6: %q", ip)
+	}
+	prefix, source := ResolveStrmPrefixWithIPv6([]string{"http://0.0.0.0:8090"}, 8090, true)
+	if source != "configured" && source != "auto_lan_ip" && source != "auto_ipv6" {
+		t.Fatalf("unexpected source %q", source)
+	}
+	if prefix != "" && IsUnusablePrefix(prefix) {
+		t.Fatalf("resolved prefix unusable: %q", prefix)
 	}
 }
 

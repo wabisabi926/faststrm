@@ -47,6 +47,15 @@ jobs:
         # 跳过既有与本次无关的 Linux 偶发用例，确保后续网关/反代 E2E 能执行
         go test ./... -count=1 -timeout=15m -skip '^TestEnqueueMetadataSync_NonBlockingBurst$'
 
+    - name: Go race tests (gateway / handler / strm / embyproxy)
+      env:
+        GOPROXY: https://proxy.golang.org,direct
+      run: |
+        set -euo pipefail
+        go test -race ./internal/server/... ./internal/web/... ./internal/handler/... \
+          ./internal/service/strm/... ./internal/service/embyproxy/... -count=1 -timeout=15m \
+          -skip '^TestEnqueueMetadataSync_NonBlockingBurst$'
+
     - name: Frontend tests and build
       env:
         NODE_OPTIONS: --max-old-space-size=4096
@@ -57,44 +66,62 @@ jobs:
         npm test -- --run
         npm run build
 
-    - name: Linux E2E 网关 + 8090/8097 IPv4 启动
+    - name: Linux E2E 网关 + 双端口 IPv4/IPv6 开关
       run: |
         set -euo pipefail
         TMP="$(mktemp -d)"
         mkdir -p "$TMP/config" "$TMP/data" "$TMP/logs" "$TMP/run"
-        printf '%s' '{"emby":{"url":"http://127.0.0.1:18096","proxyPort":18097,"proxyAllowIPv6":false}}' > "$TMP/config/settings.json"
+        printf '%s' '{"network":{"allowWebIPv6":false},"emby":{"url":"http://127.0.0.1:18096","proxyPort":18097,"proxyAllowIPv6":false}}' > "$TMP/config/settings.json"
         go build -o "$TMP/faststrm" ./cmd/server
 
-        TRIM_APPNAME=faststrm TRIM_APPDEST="$TMP" TRIM_PKGVAR="$TMP" \
-        CONFIG_DIR="$TMP/config" DATA_DIR="$TMP/data" LOGS_DIR="$TMP/logs" RUN_DIR="$TMP/run" \
-        SERVER_PORT=18090 SERVER_HOST=0.0.0.0 FASTSTRM_GATEWAY_SOCKET="$TMP/app.sock" \
-          "$TMP/faststrm" --no-tray >"$TMP/stdout.log" 2>"$TMP/stderr.log" &
-        PID=$!
-        trap 'rc=$?; if [ $rc -ne 0 ]; then echo "--- stdout ---"; tail -200 "$TMP/stdout.log" || true; echo "--- stderr ---"; tail -200 "$TMP/stderr.log" || true; fi; kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; trap - EXIT; exit $rc' EXIT
-
-        for _ in $(seq 1 60); do
-          if curl -fsS http://127.0.0.1:18090/api/health >/dev/null 2>&1 && [ -S "$TMP/app.sock" ]; then
-            break
+        PID=""
+        start_srv() {
+          TRIM_APPNAME=faststrm TRIM_APPDEST="$TMP" TRIM_PKGVAR="$TMP" \
+          CONFIG_DIR="$TMP/config" DATA_DIR="$TMP/data" LOGS_DIR="$TMP/logs" RUN_DIR="$TMP/run" \
+          SERVER_PORT=18090 SERVER_HOST=0.0.0.0 \
+          FNNAS_GATEWAY_SOCKET="$TMP/app.sock" FNNAS_GATEWAY_PREFIX="/app/faststrm" \
+            "$TMP/faststrm" --no-tray >>"$TMP/stdout.log" 2>>"$TMP/stderr.log" &
+          PID=$!
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18090/api/health >/dev/null 2>&1 && [ -S "$TMP/app.sock" ]; then
+              return 0
+            fi
+            sleep 0.2
+          done
+          echo "server did not become ready" >&2
+          return 1
+        }
+        stop_srv() {
+          if [ -n "$PID" ]; then
+            kill "$PID" 2>/dev/null || true
+            wait "$PID" 2>/dev/null || true
+            sleep 0.3
           fi
-          sleep 0.2
-        done
+          PID=""
+        }
+        trap 'rc=$?; if [ $rc -ne 0 ]; then echo "--- stdout ---"; tail -200 "$TMP/stdout.log" || true; echo "--- stderr ---"; tail -200 "$TMP/stderr.log" || true; fi; stop_srv || true; trap - EXIT; exit $rc' EXIT
 
-        echo "== 8090 health =="
+        echo "===== 默认：仅 IPv4（两个端口）====="
+        start_srv
         curl -fsS http://127.0.0.1:18090/api/health
         echo
-        echo "== 18090/18097 IPv4 listeners =="
         ss -4lntp | grep -E '0\.0\.0\.0:(18090|18097)'
-        echo "== IPv6 listeners must be empty =="
         if ss -6lntp | grep -E ':(18090|18097)\b'; then
-          echo "unexpected IPv6 listener on 18090/18097" >&2
+          echo "unexpected IPv6 listener on 18090/18097 by default" >&2
           exit 1
         fi
-        echo "== socket mode =="
+        if curl -6 -fsS --max-time 2 http://[::1]:18090/api/health >/dev/null 2>&1; then
+          echo "IPv6 loopback should not reach 18090 by default" >&2
+          exit 1
+        fi
+        grep -q 'IPv4 only, source=settings' "$TMP/stdout.log"
+
+        echo "== socket mode 666 =="
         MODE="$(stat -c '%a' "$TMP/app.sock")"
         echo "app.sock mode=$MODE"
-        [ "$MODE" = "600" ]
+        [ "$MODE" = "666" ]
 
-        echo "== gateway health =="
+        echo "== gateway health (UDS → 127.0.0.1:18090) =="
         curl -fsS --unix-socket "$TMP/app.sock" http://localhost/app/faststrm/api/health
         echo
         echo "== gateway non-prefix must 404 =="
@@ -102,17 +129,34 @@ jobs:
         echo "non-prefix status=$CODE"
         [ "$CODE" = "404" ]
 
-        echo "== gateway SPA base =="
+        echo "== gateway SPA base + assets =="
         curl -fsS --unix-socket "$TMP/app.sock" http://localhost/app/faststrm/ -o "$TMP/gw.html"
         grep -o '<base href="[^"]*">' "$TMP/gw.html"
         grep -q '<base href="/app/faststrm/">' "$TMP/gw.html"
         ASSET="$(grep -oE 'src="\./assets/[^"]+\.js"' "$TMP/gw.html" | head -n1 | sed -E 's/^src="\.\///; s/"$//')"
         echo "gateway asset=$ASSET"
         curl -fsS --unix-socket "$TMP/app.sock" "http://localhost/app/faststrm/$ASSET" -o /dev/null
+        curl -fsS --unix-socket "$TMP/app.sock" "http://localhost/app/faststrm/logo.png" -o /dev/null
 
         echo "== 8090 SPA base =="
         curl -fsS http://127.0.0.1:18090/ -o "$TMP/root.html"
         grep -o '<base href="[^"]*">' "$TMP/root.html"
         grep -q '<base href="/">' "$TMP/root.html"
+        stop_srv
+        [ ! -e "$TMP/app.sock" ] || { echo "socket should be removed after stop" >&2; exit 1; }
+
+        echo "===== 开启双开关：8090 双栈 + 18097 双栈 ====="
+        printf '%s' '{"network":{"allowWebIPv6":true},"emby":{"url":"http://127.0.0.1:18096","proxyPort":18097,"proxyAllowIPv6":true}}' > "$TMP/config/settings.json"
+        start_srv
+        curl -4 -fsS http://127.0.0.1:18090/api/health
+        echo
+        curl -6 -fsS http://[::1]:18090/api/health
+        echo
+        grep -q 'dual-stack IPv4+IPv6, source=settings' "$TMP/stdout.log"
+        ss -6lntp | grep -E ':(18090|18097)\b'
+        ss -4lntp | grep -E '0\.0\.0\.0:18097'
+        # 网关在双栈下仍正常
+        curl -fsS --unix-socket "$TMP/app.sock" http://localhost/app/faststrm/api/health >/dev/null
+        stop_srv
 
         echo "== E2E OK =="

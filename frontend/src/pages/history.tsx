@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import axiosInstance from "@/lib/axios";
+import { withAppBase } from "@/lib/appBase";
 import {
   Clock,
   CheckCircle,
@@ -238,7 +239,7 @@ export default function TaskHistoryPage() {
   };
 
   const viewLogs = (execution: TaskExecutionHistory) => {
-    window.open(`/log/${execution.taskId}?executionId=${String(execution.id)}`, "_blank");
+    window.open(withAppBase(`/log/${execution.taskId}?executionId=${String(execution.id)}`), "_blank");
   };
 
   // 兼容旧链接：STRM 操作页签已移除，明细统一看生活事件日志

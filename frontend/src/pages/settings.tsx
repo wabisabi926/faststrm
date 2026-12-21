@@ -287,6 +287,12 @@ export default function SettingsPage({ section }: { section?: "general" | "monit
 
     if (!same(data.rateLimit, initialData.rateLimit)) patch.rateLimit = data.rateLimit;
 
+    // 网络监听开关（allowWebIPv6）：仅在相对加载快照变化时提交，避免多标签互相覆盖
+    const allowWebIPv6 = data.network?.allowWebIPv6 ?? false;
+    if (allowWebIPv6 !== (initialData.network?.allowWebIPv6 ?? false)) {
+      patch.network = { allowWebIPv6 };
+    }
+
     return patch;
   };
 
@@ -319,7 +325,7 @@ export default function SettingsPage({ section }: { section?: "general" | "monit
         toast.info("没有需要保存的修改");
         return true;
       }
-      await axiosInstance.post("/api/settings", saveData);
+      const saveResp = await axiosInstance.post("/api/settings", saveData);
       // 保存后重新读取，更新「已保存快照」，避免下一次保存把刚写入的值再次提交。
       try {
         const fresh = await axiosInstance.get("/api/settings");
@@ -328,7 +334,12 @@ export default function SettingsPage({ section }: { section?: "general" | "monit
       } catch {
         // 刷新基线失败时保留旧基线；下次保存会重新提交本次变更，不会误覆盖其他字段。
       }
-      toast.success("保存成功");
+      const savedMsg = typeof saveResp.data?.message === "string" ? saveResp.data.message : "";
+      if (saveResp.data?.restartRequired) {
+        toast.warning(savedMsg || "设置已保存，重启 FastStrm 后生效");
+      } else {
+        toast.success(savedMsg || "保存成功");
+      }
       return true;
     } catch (error: unknown) {
       const apiError = error as { response?: { data?: { message?: string; error?: string } } };

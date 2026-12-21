@@ -1,6 +1,6 @@
 # 飞牛 fnOS 统一网关适配方案（dev 分支）
 
-> 状态：已在新建 `dev` 分支实现（含 8090/8097 IPv4-only、统一网关 Phase 0–2、8097 IPv6 用户主动开关），并将 dev 默认桌面入口切到 `faststrm.Gateway`（旧 8090 入口保留回退）；Phase 3 仅在真实飞牛环境验证通过后合并，当前不发布。目标版本暂定 v1.6.0，`main` 保持 v1.5.15。
+> 状态：已在 `dev` 分支实现并在 2026-12-21 重构（含双端口 IPv4/IPv6 用户开关、统一网关 UDS→回环反代桥、manifest `os_min_version=1.1.3100`），默认桌面入口为 `faststrm.Gateway`（旧 8090 入口保留回退）；待真实飞牛实机验证后合并，目标版本 v1.6.0，`main` 保持 v1.5.15。
 
 ## 1. 背景与结论
 
@@ -62,23 +62,27 @@ Emby / Kodi / Infuse / 局域网
 
 内容：
 
-1. `cmd/main` 导出：
+1. `cmd/main` 导出（同时导出历史兼容名 `FASTSTRM_GATEWAY_SOCKET`）：
    ```bash
-   export FASTSTRM_GATEWAY_SOCKET="${TRIM_APPDEST}/app.sock"
+   export FNNAS_GATEWAY_SOCKET="${TRIM_APPDEST}/app.sock"
+   export FNNAS_GATEWAY_PREFIX="/app/faststrm"
    ```
-   启动前删除残留 socket，退出时清理。
-2. Go 服务在原有 8090 TCP 之外，增加：
+   启动前由 Go 清理残留 socket（先探测是否被占用），退出/停止时清理；Socket 权限 `0666`（对齐官方 HelloFnos 示例，飞牛网关进程身份不受应用控制）。
+2. Go 服务在原有 TCP 主服务之外，增加 UDS 监听：
    ```go
    net.Listen("unix", socketPath)
-   http.Server{Handler: gatewayHandler(restServer)}
+   // handler = 前缀校验 + 剥前缀 + httputil.ReverseProxy → http://127.0.0.1:<主服务端口>
    ```
-   `rest.Server` 实现 `http.Handler`，可直接复用。
-3. `gatewayHandler` 对 `/app/faststrm` 前缀做剥离：
-   - `r.URL.Path` 去掉前缀后交给现有 router；
-   - 非该前缀请求返回 404；
-   - 保留原始请求头供后续鉴权使用。
-4. 不修改 `app/ui/config` 默认启动项，不影响现有用户。
-5. 8097 反代链路不改：它继续走独立 TCP，且 `embyProxyManager.Start` 使用同一个 `cfg.Server.Host`，自动继承 fNOS 的 IPv4-only 归一化。
+   **不使用** go-zero `rest.Server.ServeHTTP`（其仅供测试，每次请求都会重绑路由并泄漏 shutdown 监听器）。
+   反代 `FlushInterval=-1` 保证 SSE 实时刷新，并注入 `X-FastStrm-Gateway-Prefix: /app/faststrm/` 供后端 SPA 注入 `<base href>`。
+3. 网关入口只接受 `/app/faststrm` 前缀并剥离后转发；非该前缀请求 404；`X-Trim-*` 随请求透传（后端仅将其用于登录限速分桶，不参与鉴权）。
+4. 主服务监听决策（`internal/server/listener.go`）：
+   - 通配/空（`""`/`0.0.0.0`/`::`/`[::]`）+ `network.allowWebIPv6=false`（默认）→ `tcp4 0.0.0.0:8090`（IPv4 only；Go 对 `tcp`+`0.0.0.0` 会双栈，必须显式 `tcp4`）；
+   - 通配/空 + `network.allowWebIPv6=true` → `[::]:8090` 双栈（IPv4+IPv6 均可连），**重启进程后生效**；
+   - `SERVER_HOST` 指定具体地址时以环境变量为准（IPv6 字面量自动补方括号，避免 go-zero `host:port` 拼接 panic）；
+   - 状态接口 `GET /api/network/status` 返回 `listenAddr`/`allowWebIPv6`/`effectiveIPv6`/`restartRequired`/`source`。
+5. 8097/8087 反代链路不改：继续走独立 TCP；端口由 `emby.proxyPort` 配置（**不固定**，如 8087），`emby.proxyAllowIPv6` 开关默认关、保存热重启/失败回滚；开关校验 `proxyPort` 不得与主服务端口冲突。
+6. manifest 声明 `os_min_version=1.1.3100`（统一网关最低系统版本）与 `ctl_stop=true`；旧系统安装会被拦截，老用户可继续使用历史版本。
 
 验收：
 

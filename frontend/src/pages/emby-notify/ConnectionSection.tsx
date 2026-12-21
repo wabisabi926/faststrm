@@ -51,6 +51,8 @@ export function ConnectionSection({
 }: ConnectionSectionProps) {
   // ✅ 直接从 settings.proxyPort 派生，与后端数据实时同步
   const proxyEnabled = (settings.proxyPort ?? 0) > 0;
+  // 反代端口由用户配置（如 8087），不是固定 8097；文案统一使用当前配置值
+  const proxyPort = settings.proxyPort || 8097;
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
   const [confirmIPv6Open, setConfirmIPv6Open] = useState(false);
@@ -167,7 +169,7 @@ export function ConnectionSection({
                     </code>
                   </div>
                   <div className="text-muted-foreground">
-                    端口需与 Emby 本体不同（默认 8097）；连 Emby 本体端口时，ISO/BDMV 原盘会被判转码而失败。
+                    端口需与 Emby 本体不同（例如 8097/8087，以当前配置的 {proxyPort} 为准）；连 Emby 本体端口时，ISO/BDMV 原盘会被判转码而失败。
                   </div>
                 </div>
               </div>
@@ -197,13 +199,13 @@ export function ConnectionSection({
                       允许 Emby 反代监听 IPv6（高风险）
                     </span>
                     <span className="block text-xs text-muted-foreground mt-0.5">
-                      默认关闭，仅 IPv4。开启后 8097 会监听公网 IPv6；IPv6 没有 NAT，任何能路由到本机的客户端都可能访问 8097。
+                      默认关闭，仅 IPv4。开启后 {proxyPort} 会监听公网 IPv6；IPv6 没有 NAT，任何能路由到本机的客户端都可能访问 {proxyPort}。
                     </span>
                   </span>
                 </label>
                 {settings.proxyAllowIPv6 && (
                   <div className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
-                    已允许 IPv6：请确保 Emby / FastStrm 使用强密码；保存后 8097 将立即热重启生效。
+                    已允许 IPv6：请确保 Emby / FastStrm 使用强密码；保存后 {proxyPort} 将立即热重启生效。
                   </div>
                 )}
               </div>
@@ -307,8 +309,8 @@ export function ConnectionSection({
           <AlertDialogHeader>
             <AlertDialogTitle>允许 Emby 反代监听 IPv6？</AlertDialogTitle>
             <AlertDialogDescription>
-              开启后 8097 将监听公网 IPv6。IPv6 没有 NAT，任何能路由到本机的客户端都可能访问 8097。
-              请确保 Emby / FastStrm 使用强密码。保存后 8097 会立即热重启生效，已有连接会短暂断开。
+              开启后 {proxyPort} 将监听公网 IPv6。IPv6 没有 NAT，任何能路由到本机的客户端都可能访问 {proxyPort}。
+              请确保 Emby / FastStrm 使用强密码。保存后 {proxyPort} 会立即热重启生效，已有连接会短暂断开。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

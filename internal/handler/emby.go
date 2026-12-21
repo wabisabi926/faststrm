@@ -21,6 +21,7 @@ import (
 	"github.com/wabisabi926/faststrm/internal/service/emby"
 	"github.com/wabisabi926/faststrm/internal/service/embyproxy"
 	"github.com/wabisabi926/faststrm/internal/service/journal"
+	"github.com/wabisabi926/faststrm/internal/service/netinfo"
 	"github.com/wabisabi926/faststrm/internal/service/rate"
 	"github.com/wabisabi926/faststrm/internal/service/store"
 	"github.com/wabisabi926/faststrm/internal/service/strm"
@@ -376,6 +377,16 @@ func HandleEmbySettingsPOST(deps EmbyDeps) http.HandlerFunc {
 			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "反代端口必须在 0-65535 之间"})
 			return
 		}
+		if patch.ProxyPort != nil && *patch.ProxyPort > 0 {
+			mainPort := netinfo.Get().Port
+			if mainPort == 0 {
+				mainPort = 8090
+			}
+			if *patch.ProxyPort == mainPort {
+				httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("反代端口不能与主服务端口 %d 冲突", mainPort)})
+				return
+			}
+		}
 
 		savedSettings, err := deps.SettingsStore.Update(func(settings *model.Settings) error {
 			em := settings.Emby
@@ -728,6 +739,11 @@ func validateCleanupPatch(p *cleanupPatch) string {
 	return ""
 }
 
+// networkPatch 网络监听开关局部更新。
+type networkPatch struct {
+	AllowWebIPv6 *bool `json:"allowWebIPv6"`
+}
+
 // settingsPostBody 前端 Settings 页提交的嵌套 JSON 结构
 // 与 model.Settings 的 JSON 标签对齐，兼容 React SPA 的保存格式
 type settingsPostBody struct {
@@ -742,6 +758,7 @@ type settingsPostBody struct {
 	LifeMonitor        *LifeMonitorPatch        `json:"lifeMonitor"`
 	Cleanup            *cleanupPatch            `json:"cleanup"`
 	RateLimit          *model.RateLimitSettings `json:"rateLimit"`
+	Network            *networkPatch            `json:"network"`
 }
 
 // applyAgentAndExtensions 写入用户提交的 UA 与扩展名列表。
@@ -831,6 +848,11 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 			// ====== 115 API 限流（保存后按新额度重建令牌桶） ======
 			if body.RateLimit != nil {
 				settings.RateLimit = *body.RateLimit
+			}
+
+			// ====== 网络监听（allowWebIPv6 重启后生效） ======
+			if body.Network != nil && body.Network.AllowWebIPv6 != nil {
+				settings.Network.AllowWebIPv6 = *body.Network.AllowWebIPv6
 			}
 
 			// ====== Download 嵌套对象 ======
@@ -1001,10 +1023,17 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 		saved.Emby.APIKey = maskAPIKey(savedSettings.Emby.APIKey)
 		saved.Telegram.BotToken = maskBotToken(savedSettings.Telegram.BotToken)
 		saved.Telegram.WebhookSecretToken = ""
+		snap := netinfo.Get()
+		restartRequired := snap.Source == "settings" && savedSettings.Network.AllowWebIPv6 != snap.IPv6
+		msg := "设置已保存"
+		if restartRequired {
+			msg = "设置已保存，重启 FastStrm 后生效"
+		}
 		httpx.OkJson(w, map[string]any{
-			"success": true,
-			"message": "设置已保存",
-			"saved":   saved,
+			"success":         true,
+			"message":         msg,
+			"restartRequired": restartRequired,
+			"saved":           saved,
 		})
 	}
 }

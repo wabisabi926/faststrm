@@ -26,6 +26,7 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { Link, useLocation } from "react-router-dom";
+import { withAppBase } from "@/lib/appBase";
 import frontendPkg from "../../package.json";
 type PackageJson = { version?: string } & Record<string, unknown>;
 const appVersion = (frontendPkg as PackageJson).version ?? "";
@@ -86,7 +87,7 @@ export function AppSidebar() {
         <div className="p-4 border-b border-border/50">
           <Link to="/" className="flex items-center gap-3 group">
             <img
-              src="/logo.png"
+              src={withAppBase("/logo.png")}
               alt="Fast Strm Logo"
               width={36}
               height={36}

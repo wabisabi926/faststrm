@@ -24,6 +24,7 @@ type Settings struct {
 	Download           DownloadSettings    `json:"download"`
 	Strm               StrmSettings        `json:"strm"`
 	RateLimit          RateLimitSettings   `json:"rateLimit"`
+	Network            NetworkSettings     `json:"network"`
 	Emby               EmbySettings        `json:"emby"`
 	Telegram           TelegramSettings    `json:"telegram"`
 	LifeMonitor        LifeMonitorSettings `json:"lifeMonitor"`
@@ -297,6 +298,13 @@ func (s *StrmSettings) DisableNoUaProxyProvided() bool { return s != nil && s.di
 // 若某些客户端确实播不了某格式，在设置页把它加回列表即可（两层同时生效）。
 var DefaultForceProxyFormats = []string{
 	"iso", "bdmv", "bdav", "dvd", "bluray",
+}
+
+// NetworkSettings 网络监听相关设置。
+type NetworkSettings struct {
+	// AllowWebIPv6 是否允许主 HTTP 服务（8090）监听 IPv6（通配双栈）。
+	// 默认 false（仅 IPv4）；修改后需重启 FastStrm 生效。
+	AllowWebIPv6 bool `json:"allowWebIPv6"`
 }
 
 // EmbySettings emby 子项

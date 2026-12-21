@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Form, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import axiosInstance, { setToken, setUsername, setMustChangePassword } from "@/lib/axios";
+import { withAppBase } from "@/lib/appBase";
 
 interface LoginForm {
   username: string;
@@ -43,7 +44,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md bg-card text-card-foreground p-8 rounded-2xl shadow-lg border border-border">
         <div className="flex flex-col items-center mb-6">
           <img
-            src="/logo.png"
+            src={withAppBase("/logo.png")}
             alt="Fast Strm Logo"
             width={64}
             height={64}

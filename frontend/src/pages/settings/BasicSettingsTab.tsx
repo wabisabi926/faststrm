@@ -1,9 +1,20 @@
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Link } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import axiosInstance from "@/lib/axios";
 import { ChevronDown, Settings, Filter } from "lucide-react";
 import {
   Select,
@@ -106,8 +117,129 @@ export function BasicSettingsTab(props: BasicSettingsTabProps) {
   // STRM URL：编码开关（默认开启）
   const pathEncodingEnabled = data.enablePathEncoding !== false;
 
+  // 网络监听状态（8090 实际监听地址 / 开关是否需重启生效）
+  const [confirmWebIPv6Open, setConfirmWebIPv6Open] = useState(false);
+  const [networkStatus, setNetworkStatus] = useState<{
+    listenAddr?: string;
+    source?: string;
+    allowWebIPv6?: boolean;
+    effectiveIPv6?: boolean;
+    restartRequired?: boolean;
+  } | null>(null);
+  const allowWebIPv6 = data.network?.allowWebIPv6 ?? false;
+  const embyProxyPort = data.emby?.proxyPort ?? 0;
+
+  useEffect(() => {
+    if (saving) return;
+    let cancelled = false;
+    axiosInstance
+      .get("/api/network/status")
+      .then((resp) => {
+        if (!cancelled) setNetworkStatus(resp.data || null);
+      })
+      .catch(() => {
+        if (!cancelled) setNetworkStatus(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [saving, allowWebIPv6]);
+
   return (
     <div className="space-y-6">
+      {/* 网络访问（IPv4 / IPv6） */}
+      <section className="border rounded-md p-3 sm:p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-medium">网络访问（IPv4 / IPv6）</h2>
+          <p className="text-xs text-muted-foreground mt-1">
+            默认仅监听 IPv4。如确有 IPv6 业务需要，可在此主动开启；IPv6 没有 NAT，开启后服务会直接暴露在公网 IPv6 上。
+          </p>
+        </div>
+
+        <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2">
+          <label
+            htmlFor="allowWebIPv6"
+            className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none"
+          >
+            <span className="flex items-center justify-center shrink-0 pt-1">
+              <input
+                id="allowWebIPv6"
+                type="checkbox"
+                className="h-4 w-4"
+                checked={allowWebIPv6}
+                onChange={(e) => {
+                  if (!e.target.checked) {
+                    setData({ ...data, network: { ...data.network, allowWebIPv6: false } });
+                    return;
+                  }
+                  setConfirmWebIPv6Open(true);
+                }}
+              />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="text-sm font-medium">
+                允许 Web 服务监听 IPv6（8090，高风险）
+              </span>
+              <span className="block text-xs text-muted-foreground mt-0.5">
+                默认关闭，仅 IPv4。开启后主服务 8090 将同时监听公网 IPv6，管理台与 /api/strm 均可被 IPv6 访问。
+                仅当你的网络只有 IPv6 公网、需要通过 IPv6 访问管理台或生成 IPv6 STRM 地址时开启。
+              </span>
+            </span>
+          </label>
+          {networkStatus && (
+            <div className="text-xs text-muted-foreground leading-relaxed">
+              当前监听 {networkStatus.listenAddr || "-"}
+              {" · "}
+              {networkStatus.effectiveIPv6 ? "IPv4 + IPv6（双栈）" : "IPv4 only"}
+              {networkStatus.source === "env" && " · 已由 SERVER_HOST 指定具体地址，此开关不生效"}
+            </div>
+          )}
+          {networkStatus?.restartRequired && (
+            <div className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
+              开关已修改：请重启 FastStrm 后生效（飞牛应用中心停止/启动，或重启容器/程序）。
+            </div>
+          )}
+          {allowWebIPv6 && (
+            <div className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
+              已允许 IPv6：请使用强管理员密码，必要时在路由器/防火墙限制来源。
+            </div>
+          )}
+        </div>
+
+        <div className="text-xs text-muted-foreground leading-relaxed">
+          Emby 反代端口（当前配置：
+          {embyProxyPort > 0 ? embyProxyPort : "未启用"}
+          ）的 IPv6 开关在{" "}
+          <Link to="/notify?tab=emby" className="underline underline-offset-2 hover:text-foreground">
+            通知中心 → Emby 连接配置
+          </Link>{" "}
+          中单独控制，保存后立即生效，无需重启。
+        </div>
+
+        <AlertDialog open={confirmWebIPv6Open} onOpenChange={setConfirmWebIPv6Open}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>允许 Web 服务监听 IPv6？</AlertDialogTitle>
+              <AlertDialogDescription>
+                开启后 FastStrm 主服务（8090）将同时监听公网 IPv6。IPv6 没有 NAT，任何能路由到本机的设备都可能访问管理台与
+                /api/strm。请使用强管理员密码，必要时在路由器/防火墙限制来源。保存后需重启 FastStrm 才会生效。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setData({ ...data, network: { ...data.network, allowWebIPv6: true } });
+                  setConfirmWebIPv6Open(false);
+                }}
+              >
+                我已了解风险，仍要开启
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </section>
+
       {/* 基础设置 */}
       <section className="border rounded-md p-3 sm:p-5 space-y-5">
         <div>

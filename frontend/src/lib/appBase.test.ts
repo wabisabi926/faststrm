@@ -20,6 +20,13 @@ describe("appBase", () => {
     expect(withAppBase("/api/events/stream?taskId=1")).toBe(
       "/app/faststrm/api/events/stream?taskId=1"
     );
+    expect(withAppBase("/logo.png")).toBe("/app/faststrm/logo.png");
+    expect(withAppBase("/log/t1?executionId=2")).toBe("/app/faststrm/log/t1?executionId=2");
     expect(stripAppBase("/app/faststrm/tasks")).toBe("/tasks");
+  });
+
+  it("已带 base 的路径不会重复拼接", () => {
+    document.head.innerHTML = '<base href="/app/faststrm/">';
+    expect(withAppBase("/app/faststrm/api/health")).toBe("/app/faststrm/api/health");
   });
 });

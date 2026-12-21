@@ -147,7 +147,10 @@ start_process() {
     # 如未来确需 IPv6，必须新增用户显式开启的 UI 开关并写清风险。
     export SERVER_HOST="0.0.0.0"
     # 统一网关入口：仅当飞牛注入 TRIM_APPDEST 时启用；Socket 必须位于目标目录下。
+    # 同时导出官方约定名 FNNAS_GATEWAY_* 与历史兼容名 FASTSTRM_GATEWAY_SOCKET。
     if [ -n "${TRIM_APPDEST:-}" ]; then
+        export FNNAS_GATEWAY_SOCKET="${TRIM_APPDEST}/app.sock"
+        export FNNAS_GATEWAY_PREFIX="/app/faststrm"
         export FASTSTRM_GATEWAY_SOCKET="${TRIM_APPDEST}/app.sock"
     fi
 
@@ -237,6 +240,10 @@ stop_process() {
         fi
     else
         log_msg "PID_FILE=${PID_FILE} 不存在或不可读，无需停止。"
+    fi
+    # 兜底清理统一网关 Socket（进程被强杀时 Go 侧来不及删除）
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        rm -f "${TRIM_APPDEST}/app.sock" 2>/dev/null || true
     fi
     return 0
 }

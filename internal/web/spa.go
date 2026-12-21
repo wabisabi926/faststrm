@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"embed"
 	"io/fs"
 	"net/http"
@@ -18,26 +17,29 @@ func init() {
 	spaSub, _ = fs.Sub(spaFS, "spa")
 }
 
-type gatewayBaseKey struct{}
+// gatewayPrefixHeader 由统一网关 UDS 入口（server 包）注入，表示当前请求来自网关，
+// 值为网关路径前缀（如 /app/faststrm/）。直连 8090 不会携带该头。
+const gatewayPrefixHeader = "X-FastStrm-Gateway-Prefix"
 
-// WithGatewayBase 标记请求来自统一网关入口，并注入网关 base 路径（如 /app/faststrm/）。
-func WithGatewayBase(ctx context.Context, base string) context.Context {
-	return context.WithValue(ctx, gatewayBaseKey{}, base)
-}
-
-func gatewayBaseFromContext(ctx context.Context) string {
-	if ctx == nil {
+// gatewayBaseFromRequest 读取并校验网关注入的 base 前缀。
+// 仅允许安全字符、必须 / 开头 / 结尾、不得包含 .. 或 //；非法值一律忽略。
+func gatewayBaseFromRequest(r *http.Request) string {
+	if r == nil {
 		return ""
 	}
-	v, _ := ctx.Value(gatewayBaseKey{}).(string)
-	if v == "" {
+	v := strings.TrimSpace(r.Header.Get(gatewayPrefixHeader))
+	if v == "" || !strings.HasPrefix(v, "/") || !strings.HasSuffix(v, "/") {
 		return ""
 	}
-	if !strings.HasPrefix(v, "/") {
-		v = "/" + v
+	if strings.Contains(v, "..") || strings.Contains(v, "//") {
+		return ""
 	}
-	if !strings.HasSuffix(v, "/") {
-		v += "/"
+	for _, c := range v {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '/', c == '-', c == '_':
+		default:
+			return ""
+		}
 	}
 	return v
 }
@@ -53,7 +55,7 @@ func injectBaseHref(html, baseHref string) string {
 // 直接从 embed.FS 查找文件，未命中则回退到 index.html。
 func SPAHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		baseHref := gatewayBaseFromContext(r.Context())
+		baseHref := gatewayBaseFromRequest(r)
 		if baseHref == "" {
 			baseHref = "/"
 		}

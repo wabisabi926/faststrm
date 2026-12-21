@@ -21,9 +21,9 @@ import (
 
 // 以下变量通过 ldflags 在构建时注入：
 //
-//	go build -ldflags="-X 'main.version=v1.5.15' -X 'main.BuildDate=2026-12-06T00:00:00Z'"
+//	go build -ldflags="-X 'main.version=v1.6.0' -X 'main.BuildDate=2026-12-06T00:00:00Z'"
 var (
-	version   = "v1.5.15"
+	version   = "v1.6.0"
 	BuildDate = "unknown"
 )
 

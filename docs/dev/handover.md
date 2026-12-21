@@ -189,3 +189,16 @@ docs/dev/gateway-fnos-verify.md
 - `.github/workflows/dev-fnos-build.yml`：dev 测试包
 - `.github/workflows/dev-verify.yml`：Linux 校验 + E2E
 - `scripts/verify-fnos-gateway.sh`：实机验证脚本
+
+## 8. 2026-12-21 重构更新（v1.6.0 准备）
+
+- 8090 改为自建 `http.Server` + 自控 Listener（`listenMain`：默认 `tcp4`，开关开启后双栈）；go-zero 仅通过 `rest.WithRouter` 提供路由表与中间件链，启动时绑定一次后直接服务（不再调用仅供测试的 `rest.Server.ServeHTTP`）。监听决策由 `resolveMainListenHost` 统一处理：
+  `network.allowWebIPv6=false`（默认）→ `tcp4 0.0.0.0` IPv4-only；`true` → `[::]` 双栈（需重启生效）；`SERVER_HOST` 具体地址优先（IPv6 字面量自动补方括号）。注意：Go 对 `net.Listen("tcp", "0.0.0.0:port")` 会双栈绑定，必须显式 `tcp4` 才是 IPv4-only（v1.5.15 被审核判定 IPv6 暴露的根因）。
+- 网关 UDS 改为「前缀校验 + 剥前缀 + `httputil.ReverseProxy` → `127.0.0.1:<主端口>`」，不再把 `rest.Server` 当 handler（修复每请求重绑路由 + Linux shutdown 监听器泄漏）。
+- Socket 权限 `0666`；env 兼容 `FNNAS_GATEWAY_SOCKET`/`FNNAS_GATEWAY_PREFIX` 与旧 `FASTSTRM_*`；`cmd/main` 停止时兜底删除 `app.sock`。
+- 新增 `network.allowWebIPv6` 设置 + `GET /api/network/status`；设置页「网络访问（IPv4 / IPv6）」卡片统一展示 8090 与 Emby 反代两个 IPv6 开关说明（Emby 开关仍在通知中心 → Emby 连接配置，文案改为动态端口）。
+- 前端修复：`/logo.png`（侧边栏/登录/初始化）与历史日志 `window.open('/log/...')` 统一走 `withAppBase`。
+- 登录限速：网关回环请求按 `X-Trim-Userid` 分桶（`gw:<uid>`），直连仍按对端 IP。
+- manifest：`os_min_version=1.1.3100`、`ctl_stop=true`，版本号统一升到 1.6.0（dev 测试包仍由 workflow 注入 1.5.99）。
+- 验证脚本 `scripts/verify-fnos-gateway.sh` 改为动态读取 `settings.json` 的 proxyPort 与两个 IPv6 开关，按开关校验 IPv4/IPv6 监听。
+- 待办：真实 fnOS 实机验证（见 `gateway-fnos-verify.md`）；`TestEnqueueMetadataSync_NonBlockingBurst` 仍被 CI skip。

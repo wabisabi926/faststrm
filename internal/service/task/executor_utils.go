@@ -67,12 +67,12 @@ func resolveStrmSettings(task *Task, s *model.Settings, baseURL, publicBaseURL s
 	// 关键：回环地址（0.0.0.0 / 127.0.0.1 / localhost）会被跳过。
 	// 历史行为是直接把 baseURL（默认 http://0.0.0.0:8090）写进 STRM，
 	// 导致除本机外的设备全部无法播放，且用户很难定位原因。
-	prefix, source := strm.ResolveStrmPrefix([]string{
+	prefix, source := strm.ResolveStrmPrefixWithIPv6([]string{
 		task.StrmPrefix,
 		s.StrmPrefix,
 		publicBaseURL,
 		baseURL,
-	}, strm.PortFromBaseURL(baseURL))
+	}, strm.PortFromBaseURL(baseURL), s.Network.AllowWebIPv6)
 	r.StrmPrefix = prefix
 	r.StrmPrefixSource = source
 

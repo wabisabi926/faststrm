@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +17,7 @@ import (
 	"github.com/zeromicro/go-zero/core/proc"
 	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/rest"
+	gzrouter "github.com/zeromicro/go-zero/rest/router"
 	"go.uber.org/zap/zapcore"
 
 	"github.com/wabisabi926/faststrm/internal/config"
@@ -27,6 +28,7 @@ import (
 	"github.com/wabisabi926/faststrm/internal/service/db"
 	"github.com/wabisabi926/faststrm/internal/service/emby"
 	"github.com/wabisabi926/faststrm/internal/service/embyproxy"
+	"github.com/wabisabi926/faststrm/internal/service/netinfo"
 	"github.com/wabisabi926/faststrm/internal/service/notify"
 	"github.com/wabisabi926/faststrm/internal/service/rate"
 	"github.com/wabisabi926/faststrm/internal/service/runtime"
@@ -89,8 +91,10 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 	// go-zero log 配置（禁用其内部日志输出，统一走 zap）
 	logx.DisableStat()
 
+	allowWebIPv6 := cfg.Settings != nil && cfg.Settings.Network.AllowWebIPv6
+	listenPlan := resolveMainListenHost(cfg.Server.Host, allowWebIPv6)
 	restCfg := rest.RestConf{
-		Host: cfg.Server.Host,
+		Host: listenPlan.Host,
 		Port: cfg.Server.Port,
 		ServiceConf: service.ServiceConf{
 			Log: logx.LogConf{
@@ -99,7 +103,10 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		},
 	}
 
-	server := rest.MustNewServer(restCfg, rest.WithNotFoundHandler(web.SPAHandler()))
+	// 使用自建 Router 接管 go-zero 的路由表：启动时绑定一次后由我们自己的 http.Server 服务，
+	// 这样可以自行控制 Listener（tcp4 强制 IPv4 / 双栈），同时复用 go-zero 的中间件链与路由解析。
+	mainRouter := gzrouter.NewRouter()
+	server := rest.MustNewServer(restCfg, rest.WithRouter(mainRouter), rest.WithNotFoundHandler(web.SPAHandler()))
 	defer server.Stop()
 	defer setShutdownFn(nil)
 
@@ -419,18 +426,26 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		}()
 	}
 
-	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
+	addr := fmt.Sprintf("%s:%d", listenPlan.Host, cfg.Server.Port)
 	// 展示用地址：监听 host=0.0.0.0/:: 时用户实际访问要用 localhost，
 	// 这里不影响实际绑定（Start() 仍用 addr 即 cfg.Server.Host 绑定）。
-	displayHost := cfg.Server.Host
-	switch cfg.Server.Host {
+	displayHost := listenPlan.Host
+	switch listenPlan.Host {
 	case "", "0.0.0.0", "::", "[::]":
 		displayHost = "localhost"
 	}
 	displayAddr := fmt.Sprintf("http://%s:%d", displayHost, cfg.Server.Port)
 	logger.S().Infof("FastStrm-Go starting on %s (mode=%s)", displayAddr, cfg.Server.Mode)
-	if displayAddr != fmt.Sprintf("http://%s:%d", cfg.Server.Host, cfg.Server.Port) {
+	if displayAddr != fmt.Sprintf("http://%s:%d", listenPlan.Host, cfg.Server.Port) {
 		logger.S().Infof("           listen on http://%s (局域网/外网可访问)", addr)
+	}
+	listenMode := "IPv4 only"
+	if listenPlan.IPv6 {
+		if listenPlan.Source == "settings" {
+			listenMode = "dual-stack IPv4+IPv6"
+		} else {
+			listenMode = "IPv6"
+		}
 	}
 	logger.S().Infof("         data_dir: %s", cfg.Paths.DataDir)
 	logger.S().Infof("       config_dir: %s", cfg.Paths.ConfigDir)
@@ -459,29 +474,37 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 	}
 
 	// ==================== 主 HTTP 监听 ====================
-	// 默认通配监听显式走 tcp4，避免任何环境变量/库行为导致绑定 [::]:8090。
-	var mainSrv *http.Server
-	var mainLn net.Listener
-	if shouldUseIPv4Listener(cfg.Server.Host) {
-		var lerr error
-		mainSrv, mainLn, lerr = newIPv4HTTPServer(cfg.Server.Host, cfg.Server.Port, server)
-		if lerr != nil {
-			return lerr
-		}
-		logger.S().Infof("[HTTP] listening on tcp4 %s", mainLn.Addr().String())
+	// 1) 触发一次 go-zero 路由绑定（写入 mainRouter）；之后请求直接由 mainRouter 处理，
+	//    不再调用仅供测试的 rest.Server.ServeHTTP（其每次请求重绑路由并泄漏 shutdown 监听器）。
+	server.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/__faststrm_bind__", nil))
+	// 2) 自建 Listener：默认 tcp4 仅 IPv4；allowWebIPv6=true 时双栈；具体 SERVER_HOST 按其地址。
+	mainLn, lerr := listenMain(listenPlan, cfg.Server.Port)
+	if lerr != nil {
+		return fmt.Errorf("listen main: %w", lerr)
 	}
+	mainSrv := &http.Server{Handler: mainRouter, ReadHeaderTimeout: 10 * time.Second}
+	mainListenAddr := mainLn.Addr().String()
+	netinfo.Set(netinfo.Snapshot{
+		ListenAddr: mainListenAddr,
+		IPv6:       listenPlan.IPv6,
+		Source:     listenPlan.Source,
+		Port:       cfg.Server.Port,
+	})
+	logger.S().Infof("[HTTP] listening on %s (%s, source=%s)", mainListenAddr, listenMode, listenPlan.Source)
 
 	// ==================== 飞牛统一网关（可选 Unix Socket） ====================
-	// 仅 FNOS 包设置 FASTSTRM_GATEWAY_SOCKET；8090/8097 仍保持独立监听。
-	gatewaySocketPath := strings.TrimSpace(os.Getenv("FASTSTRM_GATEWAY_SOCKET"))
+	// 仅 FNOS 包设置 FNNAS_GATEWAY_SOCKET（兼容旧名 FASTSTRM_GATEWAY_SOCKET）；
+	// 网关请求经本机回环反代到主服务，8090/8097 仍保持独立监听。
+	gatewaySocketPath := gatewaySocketPathFromEnv()
+	gatewayPrefix := gatewayPrefixFromEnv()
 	var gatewaySrv *http.Server
 	if gatewaySocketPath != "" {
-		srv, gerr := startGatewaySocket(gatewaySocketPath, server)
+		srv, gerr := startGatewaySocket(gatewaySocketPath, gatewayPrefix, cfg.Server.Port)
 		if gerr != nil {
 			logger.S().Warnf("[Gateway] 启动失败，忽略网关入口: %v", gerr)
 		} else {
 			gatewaySrv = srv
-			logger.S().Infof("[Gateway] listening on unix:%s (prefix %s)", gatewaySocketPath, gatewayPrefix)
+			logger.S().Infof("[Gateway] listening on unix:%s (prefix %s → 127.0.0.1:%d)", gatewaySocketPath, gatewayPrefix, cfg.Server.Port)
 		}
 	}
 	defer stopGatewaySocket(gatewaySrv, gatewaySocketPath)
@@ -515,12 +538,8 @@ func Run(cfg *config.AppConfig) error { //nolint:cyclop // complexity: 40
 		return errors.Join(errs...)
 	})
 
-	if mainSrv != nil {
-		if err := mainSrv.Serve(mainLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		return nil
+	if err := mainSrv.Serve(mainLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
 	}
-	server.Start()
 	return nil
 }

@@ -37,6 +37,10 @@ export type Settings = {
   strmPrefix?: string;
   // URL 参数编码开关（默认 true）：关闭后 file_name 等参数原样写入 URL
   enablePathEncoding?: boolean;
+  // 网络监听：允许主 HTTP 服务（8090）监听 IPv6（双栈），默认 false，重启 FastStrm 后生效
+  network?: {
+    allowWebIPv6?: boolean;
+  };
   // 清理：阈值、确认模式与连带动作
   cleanup?: {
     maxThreshold?: number;
@@ -79,6 +83,9 @@ export type Settings = {
     playbackShowOverview?: boolean;
     webhookAuth?: string;
     libraryId?: string;
+    // 反代端口（用户可配置，如 8087；0 表示不启用）
+    proxyPort?: number;
+    proxyAllowIPv6?: boolean;
   };
   download?: {
     downloadMaxConcurrent?: number;
