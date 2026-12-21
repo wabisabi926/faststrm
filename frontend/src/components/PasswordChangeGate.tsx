@@ -208,7 +208,7 @@ export default function PasswordChangeGate({ children }: PasswordChangeGateProps
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            修改密码后可到「账号安全」页继续修改用户名。默认口令未修改前，所有管理接口都会被服务端拒绝。
+            修改密码后可到「设置 → 安全与维护」继续修改用户名。默认口令未修改前，所有管理接口都会被服务端拒绝。
           </p>
         </div>
       </div>

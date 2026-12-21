@@ -542,9 +542,9 @@ export default function OverviewPage() {
               <span className="mx-1 text-muted-foreground/50">可选：</span>
               <Link to="/settings/monitor" className="hover:text-foreground hover:underline">生活事件监控</Link>
               <span className="text-muted-foreground/50">·</span>
-              <Link to="/notify?tab=telegram" className="hover:text-foreground hover:underline">Telegram</Link>
+              <Link to="/settings/notify" className="hover:text-foreground hover:underline">Telegram</Link>
               <span className="text-muted-foreground/50">·</span>
-              <Link to="/notify?tab=emby" className="hover:text-foreground hover:underline">Emby 通知</Link>
+              <Link to="/settings/playback" className="hover:text-foreground hover:underline">Emby 通知</Link>
               <a
                 href="https://github.com/wabisabi926/faststrm/wiki/Emby%E9%9B%86%E6%88%90"
                 target="_blank"

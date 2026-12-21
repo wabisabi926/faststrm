@@ -159,3 +159,10 @@ git status --short && git log --oneline -5
 - 反代监听收紧：`listenProxy` 对具体 IPv6 地址在 `proxyAllowIPv6=false` 时直接拒绝；具体 IPv4/主机名强制 `tcp4`。
 - 设置精简：常规页「网络访问（IPv4 / IPv6）」移到页底并折叠（标题、默认关闭说明、风险提示与二次确认保留）；「高级：文件类型与 User-Agent」折叠；路由策略内「高级：并发与分片参数」二级折叠；STRM 前缀新增「填入当前访问地址」与本地提示；`publicBaseUrl` 改名「外部访问地址（可选，默认使用 STRM 前缀）」，留空回退到可用的 `strmPrefix`；生活事件高级选项、Emby 反代 IPv6 与诊断详情、Telegram 轮询/Webhook 状态、清理保护阈值默认折叠。
 - 文档：修正 unified-gateway/gateway-fnos-verify，新增 `.changes/v1.6.0.md` 与 Wiki 版本更新日志条目。
+
+## 10. 设置中心重构（v1.6.0，未提交）
+
+- 侧边栏「设置」收敛为单入口 `/settings`，内部 6 个分组：基础 `/settings`、网络中心 `/settings/network`、播放与 Emby `/settings/playback`、生活事件监控 `/settings/monitor`、通知 `/settings/notify`、安全与维护 `/settings/security`。
+- 旧路由兼容：`/notify`（emby→playback，alerts→notify?tab=alerts，其余→notify）、`/account-security`、`/tg-notify`、`/emby-notify`、`/notify/users`、`/account-alerts` 均重定向到新路径。
+- 组件拆分：`pages/settings/SettingsShell.tsx`、`GeneralSettingsTab.tsx`、`NetworkCenterTab.tsx`、`PlaybackSettingsTab.tsx`、`StrmRouteStrategyCard.tsx`、`MonitorSettingsPage.tsx`、`NotifySettingsTab.tsx`、`SecurityMaintenanceTab.tsx`；原 `BasicSettingsTab.tsx`、`notification-center.tsx` 旧实现已移除/改跳转。
+- 清理策略与 Cookie 巡检改为在「安全与维护」编辑，清理页与网盘账号页只读摘要+链接；日志侧「生活事件」改名「生活事件日志」，设置侧改名「生活事件监控」。

@@ -1,14 +1,7 @@
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { HeartPulse } from "lucide-react";
-import { toast } from "sonner";
-import {
-  clampInspectIntervalHours,
-  useAccountAlertsConfig,
-} from "@/hooks/useAccountAlertsConfig";
+import { useAccountAlertsConfig } from "@/hooks/useAccountAlertsConfig";
 
 interface AccountHealthPanelProps {
   accountNames: string[];
@@ -16,21 +9,13 @@ interface AccountHealthPanelProps {
 }
 
 /**
- * 账号页的健康概览 + Cookie 巡检开关。
- * 通知开关（异常/恢复）在「通知中心 › 账号告警」维护，这里只做入口跳转，
- * 配置读写统一走 useAccountAlertsConfig，避免两页各写一套。
+ * 账号页的健康概览（只读）。
+ * Cookie 巡检开关与间隔统一在「设置 → 安全与维护」维护，这里只展示摘要与入口，
+ * 不再放可编辑表单，避免两处修改。
  */
 export function AccountHealthPanel({ accountNames, statusMap }: AccountHealthPanelProps) {
-  const { config, loaded, saving, error, update, save } = useAccountAlertsConfig();
+  const { config, loaded } = useAccountAlertsConfig();
   const { cookieInspect } = config;
-
-  const saveInspect = async () => {
-    const ok = await save(
-      { cookieInspect: { enabled: cookieInspect.enabled, intervalHours: cookieInspect.intervalHours } },
-      "巡检设置已保存"
-    );
-    if (ok) toast.success("巡检设置已保存");
-  };
 
   const counts = accountNames.reduce(
     (acc, name) => {
@@ -63,51 +48,22 @@ export function AccountHealthPanel({ accountNames, statusMap }: AccountHealthPan
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="cookieInspectEnabled"
-            checked={cookieInspect.enabled}
-            disabled={!loaded || saving}
-            onCheckedChange={(checked) =>
-              update({ cookieInspect: { enabled: checked === true } })
-            }
-          />
-          <label htmlFor="cookieInspectEnabled" className="cursor-pointer text-sm">
-            Cookie 主动巡检
-          </label>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Input
-            type="number"
-            min="1"
-            max="168"
-            aria-label="巡检间隔（小时）"
-            className="h-8 w-20"
-            disabled={!loaded || saving || !cookieInspect.enabled}
-            value={cookieInspect.intervalHours}
-            onChange={(e) =>
-              update({
-                cookieInspect: {
-                  intervalHours: clampInspectIntervalHours(parseInt(e.target.value, 10)),
-                },
-              })
-            }
-          />
-          <span className="text-xs text-muted-foreground">小时</span>
-        </div>
-        <Button size="sm" variant="outline" onClick={() => void saveInspect()} disabled={!loaded || saving}>
-          {saving ? "保存中..." : "保存巡检设置"}
-        </Button>
-        <Link to="/notify?tab=alerts" className="text-xs text-primary hover:underline">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>
+          Cookie 主动巡检：
+          {loaded
+            ? cookieInspect.enabled
+              ? `已开启 · 每 ${cookieInspect.intervalHours} 小时`
+              : "已关闭"
+            : "读取中..."}
+        </span>
+        <Link to="/settings/security" className="text-primary hover:underline">
+          修改巡检设置 →
+        </Link>
+        <Link to="/settings/notify?tab=alerts" className="text-primary hover:underline">
           账号异常通知 →
         </Link>
       </div>
-
-      <p className="text-xs text-muted-foreground">
-        后台按间隔检查 Cookie 有效性；异常或恢复通知在「通知中心 › 账号告警」配置。
-      </p>
-      {error && <p className="text-xs text-destructive">{error}</p>}
     </section>
   );
 }

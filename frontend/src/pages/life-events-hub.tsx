@@ -19,7 +19,7 @@ export default function LifeEventsHubPage() {
     <div className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-semibold break-words">生活事件</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold break-words">生活事件日志</h1>
           <p className="text-sm text-muted-foreground mt-1 break-words">
             115 生活事件处理日志；监控开关与路径映射在设置中心配置。
           </p>

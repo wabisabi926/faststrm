@@ -3,6 +3,7 @@
 // 详见 v1.1.1 改进任务清单 T4。
 
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -216,6 +217,13 @@ export function ConnectionSection({
                     已允许 IPv6：请确保 Emby / FastStrm 使用强密码；保存后 {proxyPort} 将立即热重启生效。
                   </div>
                 )}
+                <div className="text-xs text-muted-foreground leading-relaxed">
+                  这里只控制 Emby 反代端口；主服务 8090 的 IPv6 开关与监听状态在{" "}
+                  <Link to="/settings/network" className="underline underline-offset-2 hover:text-foreground">
+                    设置 → 网络中心
+                  </Link>{" "}
+                  中统一管理。
+                </div>
                 </div>
               </details>
 

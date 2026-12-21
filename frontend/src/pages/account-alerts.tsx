@@ -175,8 +175,8 @@ export default function AccountAlertsPage({
         <ul className="text-xs text-muted-foreground space-y-1 list-disc list-inside">
           <li>
             先在
-            <Link to="/notify?tab=telegram" className="mx-1 text-primary hover:underline">
-              通知中心 › Telegram
+            <Link to="/settings/notify" className="mx-1 text-primary hover:underline">
+              设置 → 通知 › Telegram
             </Link>
             配置 Bot 并启动轮询或 Webhook
           </li>
