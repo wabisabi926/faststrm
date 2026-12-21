@@ -13,7 +13,6 @@ import { DirectoryTreeDialog } from "@/pages/task/components/DirectoryTreeDialog
 import { useEmbySettings } from "./emby-notify/useEmbySettings";
 import { getWebhookOrigin } from "@/lib/appBase";
 import { ConnectionSection } from "./emby-notify/ConnectionSection";
-import { NotifySettingsSection } from "./emby-notify/NotifySettingsSection";
 import { RefreshSettingsSection } from "./emby-notify/RefreshSettingsSection";
 import { WebhookSection } from "./emby-notify/WebhookSection";
 import { SyncDeleteSection } from "./emby-notify/SyncDeleteSection";
@@ -219,12 +218,6 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
         copied={webhookCopied}
         onCopy={copyWebhookUrl}
         onSaveAuth={saveWebhookAuth}
-      />
-
-      {/* 通知设置 */}
-      <NotifySettingsSection
-        settings={settings}
-        updateSetting={updateSetting}
       />
 
       {/* 高级选项：一层折叠，内部平铺 */}

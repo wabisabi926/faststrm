@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { Link } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -329,7 +330,7 @@ export default function GeneralSettingsTab() {
           }} />
           <div className="space-y-1">
             <label htmlFor="allowProxyIPv6" className="text-sm cursor-pointer">允许 Emby 反代监听 IPv6（{embyProxyPort > 0 ? embyProxyPort : "未启用"}，保存即生效）</label>
-            {embyProxyPort <= 0 && <p className="text-xs text-muted-foreground">请先启用 Emby 反代（当前未启用）。</p>}
+            {embyProxyPort <= 0 && <p className="text-xs text-muted-foreground">请先启用 Emby 反代（当前未启用）。<Link to="/settings/playback" className="text-primary hover:underline">去播放与 Emby 启用 →</Link></p>}
           </div>
         </div>
         <p className="text-xs text-muted-foreground">公网访问建议用 DDNS 域名或隧道；家庭宽带 IPv6 前缀会变化。<a href="https://github.com/wabisabi926/faststrm/wiki" target="_blank" rel="noreferrer" className="text-primary hover:underline">查看文档</a></p>
