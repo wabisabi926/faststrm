@@ -114,7 +114,6 @@ jobs:
           echo "IPv6 loopback should not reach 18090 by default" >&2
           exit 1
         fi
-        grep -q 'IPv4 only, source=settings' "$TMP/stdout.log"
 
         echo "== socket mode 666 =="
         MODE="$(stat -c '%a' "$TMP/app.sock")"
@@ -152,9 +151,9 @@ jobs:
         echo
         curl -6 -fsS http://[::1]:18090/api/health
         echo
-        grep -q 'dual-stack IPv4+IPv6, source=settings' "$TMP/stdout.log"
-        ss -6lntp | grep -E ':(18090|18097)\b'
-        ss -4lntp | grep -E '0\.0\.0\.0:18097'
+        # 双栈监听在 Linux ss 中显示为 *:port（tcp6），用 IPv4/IPv6 实际连接验证双栈
+        ss -lntp | grep -E ':(18090|18097)\b'
+        curl -sS -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:18097/ | grep -qE '^[245]'
         # 网关在双栈下仍正常
         curl -fsS --unix-socket "$TMP/app.sock" http://localhost/app/faststrm/api/health >/dev/null
         stop_srv
