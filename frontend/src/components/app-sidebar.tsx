@@ -6,11 +6,13 @@ import {
   Activity,
   History,
   Settings,
-  ShieldCheck,
   Stethoscope,
   Gauge,
-  BellRing,
   Github,
+  BellRing,
+  PlayCircle,
+  ShieldCheck,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import {
@@ -26,6 +28,7 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { Link, useLocation } from "react-router-dom";
+import { withAppBase } from "@/lib/appBase";
 import frontendPkg from "../../package.json";
 type PackageJson = { version?: string } & Record<string, unknown>;
 const appVersion = (frontendPkg as PackageJson).version ?? "";
@@ -60,17 +63,18 @@ const navGroups: Array<{ label?: string; items: NavItem[] }> = [
   {
     label: "设置",
     items: [
-      { title: "常规", url: "/settings", icon: Settings },
-      { title: "生活事件", url: "/settings/monitor", icon: Activity },
-      { title: "通知中心", url: "/notify", icon: BellRing },
-      { title: "账号安全", url: "/account-security", icon: ShieldCheck },
+      { title: "基础", url: "/settings", icon: SlidersHorizontal },
+      { title: "播放与 Emby", url: "/settings/playback", icon: PlayCircle },
+      { title: "监控与巡检", url: "/settings/monitor", icon: Activity },
+      { title: "通知中心", url: "/settings/notify", icon: BellRing },
+      { title: "管理员账号", url: "/settings/account", icon: ShieldCheck },
     ],
   },
 ];
 
 function isNavActive(url: string, pathname: string): boolean {
   if (url === "/") return pathname === "/";
-  // 常规与生活事件是并列菜单，不能让 /settings 把 /settings/monitor 也点亮
+  // 基础（/settings）只匹配自身，其他分组各自点亮
   if (url === "/settings") return pathname === "/settings";
   // 日志详情从任务记录打开，归属于任务记录
   if (url === "/history") return pathname === "/history" || pathname.startsWith("/log/");
@@ -86,7 +90,7 @@ export function AppSidebar() {
         <div className="p-4 border-b border-border/50">
           <Link to="/" className="flex items-center gap-3 group">
             <img
-              src="/logo.png"
+              src={withAppBase("/logo.png")}
               alt="Fast Strm Logo"
               width={36}
               height={36}

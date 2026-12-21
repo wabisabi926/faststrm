@@ -213,9 +213,7 @@ describe("MonitorSettingsTab", () => {
       />
     );
 
-    // 折叠区默认收起，先展开
-    await user.click(screen.getByText(/旧 STRM 扩展搜索目录/));
-    const textarea = screen.getByLabelText("扩展搜索目录") as HTMLTextAreaElement;
+    const textarea = screen.getByLabelText("旧 STRM 扩展搜索目录") as HTMLTextAreaElement;
     expect(textarea.value).toBe("/media/old\n/media/older");
 
     await user.clear(textarea);

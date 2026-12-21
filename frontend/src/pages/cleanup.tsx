@@ -1,19 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { RefreshCw } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import axiosInstance from "@/lib/axios";
 import type { Settings as SettingsType } from "@/pages/settings/types";
-import { CleanupPolicyCard } from "@/pages/strm-cleanup/CleanupPolicyCard";
 import { StrmCleanupCard } from "@/pages/StrmCleanupCard";
+
+const AUTO_MODE_LABELS: Record<string, string> = {
+  off: "关闭",
+  mark_only: "仅标记（只写日志）",
+  auto_clean: "自动清理（按阈值）",
+};
 
 export default function CleanupPage() {
   const [data, setData] = useState<SettingsType>({});
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // 页头「刷新」不只刷策略：扫描结果统计、待确认批次、回收站一起刷。
-  // 递增 token 让子组件重新拉取，避免三个刷新按钮语义不一致（P2-3）。
   const [refreshToken, setRefreshToken] = useState(0);
 
   const load = useCallback(async () => {
@@ -34,30 +37,12 @@ export default function CleanupPage() {
     void load();
   }, [load]);
 
-  const save = async (): Promise<boolean> => {
-    setSaving(true);
-    try {
-      // 只提交清理页负责的字段：cleanup + 自动清理模式（download.fullSyncCleanupOrphans）。
-      // 带上完整 download 快照，避免后端把未提交的 minFileSize 等字段重置为 0。
-      await axiosInstance.post("/api/settings", {
-        cleanup: data.cleanup,
-        download: data.download,
-      });
-      toast.success("清理策略已保存");
-      return true;
-    } catch (err) {
-      const axiosErr = err as { response?: { data?: { error?: string; message?: string } } };
-      toast.error(axiosErr.response?.data?.error || axiosErr.response?.data?.message || "保存清理策略失败");
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const refreshAll = () => {
     void load();
     setRefreshToken((n) => n + 1);
   };
+
+  const cleanupMode = data.download?.fullSyncCleanupOrphans || "auto_clean";
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -68,7 +53,7 @@ export default function CleanupPage() {
             扫描网盘与本地 STRM，清理失效项、补生成漏项。
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={refreshAll} disabled={loading || saving}>
+        <Button variant="outline" size="sm" onClick={refreshAll} disabled={loading}>
           <RefreshCw className={`mr-1 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           刷新
         </Button>
@@ -91,17 +76,18 @@ export default function CleanupPage() {
             refreshToken={refreshToken}
             removeStrm={data.cleanup?.removeStrm !== false}
           />
-          <details className="rounded-md border bg-card">
-            <summary className="cursor-pointer px-4 py-3 text-sm font-medium">
-              高级清理策略
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
-                自动清理、保护阈值与删除动作
-              </span>
-            </summary>
-            <div className="border-t p-3 sm:p-4">
-              <CleanupPolicyCard compact data={data} setData={setData} saving={saving} onSave={save} />
-            </div>
-          </details>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-4 py-3 text-xs text-muted-foreground">
+            <span>
+              当前清理策略：自动清理「{AUTO_MODE_LABELS[cleanupMode] ?? cleanupMode}」
+              {" · "}
+              单次上限 {data.cleanup?.maxThreshold ?? 1000} 个 / {Math.round((data.cleanup?.maxRatio ?? 0.1) * 100)}%
+              {" · "}
+              二次确认「{data.cleanup?.confirmMode === "plugin_ui" ? "Web UI" : data.cleanup?.confirmMode === "telegram" ? "Telegram" : "关闭"}」
+            </span>
+            <Link to="/settings" className="shrink-0 text-primary hover:underline">
+              修改清理策略 →
+            </Link>
+          </div>
         </>
       )}
     </div>

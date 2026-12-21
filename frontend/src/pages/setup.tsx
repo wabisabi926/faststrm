@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import axiosInstance, { setToken, setUsername, setMustChangePassword } from "@/lib/axios";
+import { withAppBase } from "@/lib/appBase";
 
 interface SetupPageProps {
   onComplete: () => void;
@@ -61,7 +62,7 @@ export default function SetupPage({ onComplete }: SetupPageProps) {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 text-card-foreground shadow-lg">
         <div className="mb-6 flex flex-col items-center">
-          <img src="/logo.png" alt="FastStrm Logo" width={64} height={64} className="mb-4" />
+          <img src={withAppBase("/logo.png")} alt="FastStrm Logo" width={64} height={64} className="mb-4" />
           <h1 className="text-2xl font-bold">创建管理员账号</h1>
           <p className="mt-1 text-center text-sm text-muted-foreground">
             首次启动需要创建管理员，完成后即可登录使用。

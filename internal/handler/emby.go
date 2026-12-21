@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/wabisabi926/faststrm/internal/service/emby"
 	"github.com/wabisabi926/faststrm/internal/service/embyproxy"
 	"github.com/wabisabi926/faststrm/internal/service/journal"
+	"github.com/wabisabi926/faststrm/internal/service/netinfo"
 	"github.com/wabisabi926/faststrm/internal/service/rate"
 	"github.com/wabisabi926/faststrm/internal/service/store"
 	"github.com/wabisabi926/faststrm/internal/service/strm"
@@ -222,7 +224,12 @@ func buildProxyStatus(deps EmbyDeps) map[string]any {
 	st := deps.EmbyProxyManager.Status()
 	out["running"] = st.Running
 	out["addr"] = st.Addr
-	out["listenAddr"] = st.Addr
+	listenAddr := st.ListenAddr
+	if listenAddr == "" {
+		listenAddr = st.Addr
+	}
+	out["listenAddr"] = listenAddr
+	out["allowIPv6"] = st.AllowIPv6
 	out["embyURL"] = st.EmbyURL
 	out["externalPlayerEnabled"] = st.ExternalPlayerEnabled
 	if !st.StartedAt.IsZero() {
@@ -261,6 +268,16 @@ func buildProxyStatus(deps EmbyDeps) map[string]any {
 		out["rangeProxy"] = fmt.Sprintf("%dMBx%d", chunk, parallel)
 	}
 	return out
+}
+
+// splitProxyAddr 解析反代监听地址；解析失败时返回 0.0.0.0/0。
+func splitProxyAddr(addr string) (string, int) {
+	h, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "0.0.0.0", 0
+	}
+	n, _ := strconv.Atoi(p)
+	return h, n
 }
 
 // proxyClientAddr 把监听地址转换成客户端真正可访问的地址。
@@ -341,6 +358,7 @@ type embySettingsPatch struct {
 	RefreshOnDelete          *bool                          `json:"refreshOnDelete,omitempty"`
 	DebounceSeconds          *int                           `json:"debounceSeconds,omitempty"`
 	ProxyPort                *int                           `json:"proxyPort,omitempty"`
+	ProxyAllowIPv6           *bool                          `json:"proxyAllowIPv6,omitempty"`
 	ExternalPlayerEnabled    *bool                          `json:"externalPlayerEnabled,omitempty"`
 }
 
@@ -358,6 +376,16 @@ func HandleEmbySettingsPOST(deps EmbyDeps) http.HandlerFunc {
 		if patch.ProxyPort != nil && (*patch.ProxyPort < 0 || *patch.ProxyPort > 65535) {
 			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "反代端口必须在 0-65535 之间"})
 			return
+		}
+		if patch.ProxyPort != nil && *patch.ProxyPort > 0 {
+			mainPort := netinfo.Get().Port
+			if mainPort == 0 {
+				mainPort = 8090
+			}
+			if *patch.ProxyPort == mainPort {
+				httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("反代端口不能与主服务端口 %d 冲突", mainPort)})
+				return
+			}
 		}
 
 		savedSettings, err := deps.SettingsStore.Update(func(settings *model.Settings) error {
@@ -420,6 +448,9 @@ func HandleEmbySettingsPOST(deps EmbyDeps) http.HandlerFunc {
 			if patch.ProxyPort != nil {
 				em.ProxyPort = *patch.ProxyPort
 			}
+			if patch.ProxyAllowIPv6 != nil {
+				em.ProxyAllowIPv6 = *patch.ProxyAllowIPv6
+			}
 			if patch.ExternalPlayerEnabled != nil {
 				em.ExternalPlayerEnabled = *patch.ExternalPlayerEnabled
 			}
@@ -444,22 +475,31 @@ func HandleEmbySettingsPOST(deps EmbyDeps) http.HandlerFunc {
 		if deps.EmbyProxyManager != nil {
 			mgr := deps.EmbyProxyManager
 			if em.ProxyPort > 0 && em.URL != "" {
-				// 从 manager Status 判断当前 host，缺省沿用当前值或回退 0.0.0.0
+				// 从 manager Status 判断当前 host/协议策略，缺省回退 0.0.0.0 / 仅 IPv4。
 				host := "0.0.0.0"
-				if st := mgr.Status(); st.Running && st.Addr != "" {
-					// 从当前 addr 解析 host 部分，避免改端口时丢 host
-					if idx := strings.LastIndex(st.Addr, ":"); idx > 0 {
-						host = st.Addr[:idx]
-					}
+				oldStatus := mgr.Status()
+				oldRunning := oldStatus.Running
+				oldHost, oldPort := "0.0.0.0", 0
+				if oldRunning && oldStatus.Addr != "" {
+					oldHost, oldPort = splitProxyAddr(oldStatus.Addr)
+					host = oldHost
 				}
 				forceProxyUaTokens := savedSettings.Strm.ForceProxyUaTokens
 				// 强制代理格式热更新（空则回落内置默认值）
 				embyproxy.SetForceProxyFormats(savedSettings.Strm.ForceProxyFormats)
-				if err := mgr.Restart(host, em.ProxyPort, em.URL, forceProxyUaTokens); err != nil {
+				if err := mgr.RestartWithOptions(host, em.ProxyPort, em.URL, em.ProxyAllowIPv6, forceProxyUaTokens); err != nil {
 					proxyError = err.Error()
 					logger.S().Warnf("[EmbyProxy] 热重启失败: %v", err)
+					// 新监听失败时回滚旧监听，避免 8097 直接失联。
+					if oldRunning && oldPort > 0 {
+						if rbErr := mgr.RestartWithOptions(oldHost, oldPort, oldStatus.EmbyURL, oldStatus.AllowIPv6, forceProxyUaTokens); rbErr != nil {
+							logger.S().Warnf("[EmbyProxy] 回滚旧监听也失败: %v", rbErr)
+						} else {
+							logger.S().Infof("[EmbyProxy] 已回滚旧监听: %s (allowIPv6=%v)", oldStatus.Addr, oldStatus.AllowIPv6)
+						}
+					}
 				} else {
-					logger.S().Infof("[EmbyProxy] 热重启完成: %s:%d → %s", host, em.ProxyPort, em.URL)
+					logger.S().Infof("[EmbyProxy] 热重启完成: %s:%d allowIPv6=%v → %s", host, em.ProxyPort, em.ProxyAllowIPv6, em.URL)
 				}
 			} else {
 				// ProxyPort=0 或 Emby URL 为空 → 停服
@@ -699,6 +739,11 @@ func validateCleanupPatch(p *cleanupPatch) string {
 	return ""
 }
 
+// networkPatch 网络监听开关局部更新。
+type networkPatch struct {
+	AllowWebIPv6 *bool `json:"allowWebIPv6"`
+}
+
 // settingsPostBody 前端 Settings 页提交的嵌套 JSON 结构
 // 与 model.Settings 的 JSON 标签对齐，兼容 React SPA 的保存格式
 type settingsPostBody struct {
@@ -706,6 +751,8 @@ type settingsPostBody struct {
 	StrmExtensions     []string `json:"strmExtensions"`
 	DownloadExtensions []string `json:"downloadExtensions"`
 	StrmPrefix         *string  `json:"strmPrefix"`
+	// PublicBaseURL 对外回调基址（可选）；空串表示清空并回退前端自动推断
+	PublicBaseURL *string `json:"publicBaseUrl"`
 	// EnablePathEncoding URL 参数编码开关（默认开启）；指针区分「未提供」与显式 false
 	EnablePathEncoding *bool                    `json:"enablePathEncoding"`
 	Download           *model.DownloadSettings  `json:"download"`
@@ -713,6 +760,7 @@ type settingsPostBody struct {
 	LifeMonitor        *LifeMonitorPatch        `json:"lifeMonitor"`
 	Cleanup            *cleanupPatch            `json:"cleanup"`
 	RateLimit          *model.RateLimitSettings `json:"rateLimit"`
+	Network            *networkPatch            `json:"network"`
 }
 
 // applyAgentAndExtensions 写入用户提交的 UA 与扩展名列表。
@@ -750,6 +798,21 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 			httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": msg})
 			return
 		}
+		if body.PublicBaseURL != nil {
+			raw := strings.TrimSpace(*body.PublicBaseURL)
+			if raw != "" {
+				u, perr := neturl.Parse(raw)
+				if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+					httpx.WriteJson(w, http.StatusBadRequest, map[string]string{"error": "对外回调基址必须是 http(s):// 开头的完整地址"})
+					return
+				}
+				raw = strings.TrimRight(raw, "/")
+			}
+			body.PublicBaseURL = &raw
+		}
+
+		// 非阻断提示（如 STRM 前缀/回调地址使用 IPv6 字面量），随保存结果返回给前端展示
+		warnings := collectSettingsWarnings(body.StrmPrefix, body.PublicBaseURL)
 
 		var badRequestMsg string
 		savedSettings, err := deps.SettingsStore.Update(func(settings *model.Settings) error {
@@ -757,6 +820,9 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 			applyAgentAndExtensions(settings, body)
 			if body.StrmPrefix != nil {
 				settings.StrmPrefix = strings.TrimSpace(*body.StrmPrefix)
+			}
+			if body.PublicBaseURL != nil {
+				settings.PublicBaseURL = *body.PublicBaseURL
 			}
 
 			// ====== 布尔/数值字段（前端总是发送全量，直接覆盖） ======
@@ -802,6 +868,11 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 			// ====== 115 API 限流（保存后按新额度重建令牌桶） ======
 			if body.RateLimit != nil {
 				settings.RateLimit = *body.RateLimit
+			}
+
+			// ====== 网络监听（allowWebIPv6 重启后生效） ======
+			if body.Network != nil && body.Network.AllowWebIPv6 != nil {
+				settings.Network.AllowWebIPv6 = *body.Network.AllowWebIPv6
 			}
 
 			// ====== Download 嵌套对象 ======
@@ -972,10 +1043,18 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 		saved.Emby.APIKey = maskAPIKey(savedSettings.Emby.APIKey)
 		saved.Telegram.BotToken = maskBotToken(savedSettings.Telegram.BotToken)
 		saved.Telegram.WebhookSecretToken = ""
+		snap := netinfo.Get()
+		restartRequired := snap.Source == "settings" && savedSettings.Network.AllowWebIPv6 != snap.IPv6
+		msg := "设置已保存"
+		if restartRequired {
+			msg = "设置已保存，重启 FastStrm 后生效"
+		}
 		httpx.OkJson(w, map[string]any{
-			"success": true,
-			"message": "设置已保存",
-			"saved":   saved,
+			"success":         true,
+			"message":         msg,
+			"restartRequired": restartRequired,
+			"warnings":        warnings,
+			"saved":           saved,
 		})
 	}
 }

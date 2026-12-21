@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RefreshCw, Server } from "lucide-react";
+import { ChevronDown, RefreshCw, Server } from "lucide-react";
 import axiosInstance from "@/lib/axios";
 import type { EmbySettings } from "./types";
 
@@ -14,6 +14,7 @@ interface ProxyStatus {
   running: boolean;
   addr?: string;
   listenAddr?: string;
+  allowIPv6?: boolean;
   clientAddr?: string;
   embyURL?: string;
   externalPlayerEnabled?: boolean;
@@ -40,6 +41,8 @@ export function ConnectionSection({
 }: ConnectionSectionProps) {
   // ✅ 直接从 settings.proxyPort 派生，与后端数据实时同步
   const proxyEnabled = (settings.proxyPort ?? 0) > 0;
+  // 反代端口由用户配置（如 8087），不是固定 8097；文案统一使用当前配置值
+  const proxyPort = settings.proxyPort || 8097;
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
 
@@ -147,18 +150,16 @@ export function ConnectionSection({
                     updateSetting("proxyPort", parseInt(e.target.value) || 0)
                   }
                 />
-                <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs leading-relaxed space-y-1">
-                  <div>
-                    <span className="font-medium">客户端必须连 </span>
-                    <code className="bg-amber-500/15 px-1.5 py-0.5 rounded break-all font-mono text-xs">
-                      {clientAddr}
-                    </code>
-                  </div>
-                  <div className="text-muted-foreground">
-                    端口需与 Emby 本体不同（默认 8097）；连 Emby 本体端口时，ISO/BDMV 原盘会被判转码而失败。
-                  </div>
-                </div>
+                <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
+                  客户端必须连 <code className="rounded bg-amber-500/15 px-1 font-mono">{clientAddr}</code>
+                  ，不要连 Emby 本体端口（当前反代端口 {proxyPort}），否则 ISO/BDMV 原盘会被判转码而失败。
+                </p>
               </div>
+
+              <div className="text-xs text-muted-foreground leading-relaxed">
+                IPv6 监听：{settings.proxyAllowIPv6 ? "已开启（双栈）" : "默认关闭（仅 IPv4）"}（在「基础」页修改）。
+              </div>
+
               <label htmlFor="externalPlayerToggle" className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none">
                 <span className="flex items-center justify-center shrink-0 pt-1">
                   <input
@@ -190,6 +191,8 @@ export function ConnectionSection({
                   {proxyStatus?.running && (
                     <span className="text-muted-foreground">
                       监听 {proxyStatus.listenAddr || proxyStatus.addr || "-"}
+                      {" · "}
+                      {proxyStatus.allowIPv6 ? "IPv4 + IPv6" : "IPv4 only"}
                     </span>
                   )}
                   <span className="text-muted-foreground">
@@ -208,6 +211,12 @@ export function ConnectionSection({
                   </Button>
                 </div>
                 {proxyStatus?.running && (
+                  <details className="group">
+                    <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground">
+                      <span>查看反代详情（连接地址 / 分片 / 强制代理格式）</span>
+                      <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="space-y-1 pt-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                     <span>
                       客户端连接{" "}
@@ -219,8 +228,6 @@ export function ConnectionSection({
                       <span>· Range 分片 {proxyStatus.rangeProxy}</span>
                     )}
                   </div>
-                )}
-                {proxyStatus?.running && (
                   <div className="text-muted-foreground">
                     {proxyStatus.disableSeekFormatProxy
                       ? "按格式代理已关闭，原盘按普通格式处理"
@@ -231,6 +238,8 @@ export function ConnectionSection({
                       ? ` · STRM 端点强制代理客户端：${proxyStatus.forceProxyUaTokens.join(", ")}`
                       : ""}
                   </div>
+                    </div>
+                  </details>
                 )}
               </div>
               {!proxyStatus?.running && (

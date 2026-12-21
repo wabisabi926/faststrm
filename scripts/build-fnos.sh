@@ -122,6 +122,13 @@ for ARCH in "${ARCHES[@]}"; do
     echo "MISMATCH: ${ARCH} manifest ${FIELD_NAME}=${ACTUAL_PLATFORM}, expected ${EXPECT_PLATFORM}" >&2
     exit 1
   fi
+  # 统一网关依赖 fnOS >= 1.1.3100；缺少这两个字段会导致旧系统装上后默认入口打不开。
+  for REQ_FIELD in os_min_version ctl_stop; do
+    if ! grep -Eq "^${REQ_FIELD}[[:space:]]*=" "${MANIFEST}"; then
+      echo "ERROR: ${ARCH} manifest missing required field: ${REQ_FIELD}" >&2
+      exit 1
+    fi
+  done
   # 在 staging manifest 中同步版本号（TAG 优先）
   TMP_MANIFEST="$(mktemp)"
   sed -E "s/^version[[:space:]]*=[[:space:]]*.*/version = ${VERSION}/" \

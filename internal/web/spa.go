@@ -17,10 +17,48 @@ func init() {
 	spaSub, _ = fs.Sub(spaFS, "spa")
 }
 
+// gatewayPrefixHeader 由统一网关 UDS 入口（server 包）注入，表示当前请求来自网关，
+// 值为网关路径前缀（如 /app/faststrm/）。直连 8090 不会携带该头。
+const gatewayPrefixHeader = "X-FastStrm-Gateway-Prefix"
+
+// gatewayBaseFromRequest 读取并校验网关注入的 base 前缀。
+// 仅允许安全字符、必须 / 开头 / 结尾、不得包含 .. 或 //；非法值一律忽略。
+func gatewayBaseFromRequest(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	v := strings.TrimSpace(r.Header.Get(gatewayPrefixHeader))
+	if v == "" || !strings.HasPrefix(v, "/") || !strings.HasSuffix(v, "/") {
+		return ""
+	}
+	if strings.Contains(v, "..") || strings.Contains(v, "//") {
+		return ""
+	}
+	for _, c := range v {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '/', c == '-', c == '_':
+		default:
+			return ""
+		}
+	}
+	return v
+}
+
+func injectBaseHref(html, baseHref string) string {
+	if baseHref == "" {
+		return html
+	}
+	return strings.Replace(html, "<head>", `<head><base href="`+baseHref+`">`, 1)
+}
+
 // SPAHandler 返回 Vite 构建的 React SPA。
 // 直接从 embed.FS 查找文件，未命中则回退到 index.html。
 func SPAHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		baseHref := gatewayBaseFromRequest(r)
+		if baseHref == "" {
+			baseHref = "/"
+		}
 		// 未匹配的 API 不能回退到 index.html：播放器/前端拿到 200 HTML
 		// 会把“接口不存在”误判成成功，排查时非常隐蔽。
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" {
@@ -35,6 +73,9 @@ func SPAHandler() http.HandlerFunc {
 
 		// 尝试从 embed.FS 读取文件
 		if data, err := fs.ReadFile(spaSub, cleanPath); err == nil {
+			if cleanPath == "index.html" {
+				data = []byte(injectBaseHref(string(data), baseHref))
+			}
 			w.Header().Set("Content-Type", contentType(cleanPath))
 			// index.html 始终不缓存，确保 SPA 入口点始终获取最新版本
 			if cleanPath == "index.html" {
@@ -54,6 +95,7 @@ func SPAHandler() http.HandlerFunc {
 
 		// SPA fallback：所有不匹配的路径返回 index.html
 		indexHTML, _ := fs.ReadFile(spaSub, "index.html")
+		indexHTML = []byte(injectBaseHref(string(indexHTML), baseHref))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 		w.WriteHeader(http.StatusOK)

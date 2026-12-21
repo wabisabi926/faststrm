@@ -143,9 +143,16 @@ start_process() {
     # 端口固定为 8090：与 manifest service_port、app/ui/config 的 desktop 启动器端口保持一致，
     # 避免用户自定义端口后桌面快捷方式失配（quickbox 启动器不支持动态端口）。
     export SERVER_PORT="8090"
-    # 安全：默认只监听 IPv4 通配地址，绝不绑定 [::] 造成公网 IPv6 暴露。
-    # 如确需 IPv6，必须由用户显式设置 SERVER_HOST（当前 FNOS 包未提供该开关）。
-    export SERVER_HOST="${SERVER_HOST:-0.0.0.0}"
+    # 安全：无条件只监听 IPv4 通配地址，不继承外部 SERVER_HOST，绝不绑定 IPv6。
+    # 如未来确需 IPv6，必须新增用户显式开启的 UI 开关并写清风险。
+    export SERVER_HOST="0.0.0.0"
+    # 统一网关入口：仅当飞牛注入 TRIM_APPDEST 时启用；Socket 必须位于目标目录下。
+    # 同时导出官方约定名 FNNAS_GATEWAY_* 与历史兼容名 FASTSTRM_GATEWAY_SOCKET。
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        export FNNAS_GATEWAY_SOCKET="${TRIM_APPDEST}/app.sock"
+        export FNNAS_GATEWAY_PREFIX="/app/faststrm"
+        export FASTSTRM_GATEWAY_SOCKET="${TRIM_APPDEST}/app.sock"
+    fi
 
     STD_LOG="${FASTSTRM_LOGS_DIR}/app.out.log"
     ERR_LOG="${FASTSTRM_LOGS_DIR}/app.err.log"
@@ -233,6 +240,10 @@ stop_process() {
         fi
     else
         log_msg "PID_FILE=${PID_FILE} 不存在或不可读，无需停止。"
+    fi
+    # 兜底清理统一网关 Socket（进程被强杀时 Go 侧来不及删除）
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        rm -f "${TRIM_APPDEST}/app.sock" 2>/dev/null || true
     fi
     return 0
 }

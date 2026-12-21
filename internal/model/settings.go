@@ -18,12 +18,16 @@ type Settings struct {
 	StrmExtensions     []string `json:"strmExtensions"`
 	DownloadExtensions []string `json:"downloadExtensions"`
 	StrmPrefix         string   `json:"strmPrefix"`
+	// PublicBaseURL 对外回调基址（如 http://192.168.1.10:8090），用于页面生成 Emby/Telegram 回调地址；
+	// 留空则由前端按当前访问地址推断。不影响 STRM 前缀。
+	PublicBaseURL string `json:"publicBaseUrl"`
 	// EnablePathEncoding URL 参数编码开关（默认开启）：对 account / pickcode / file_name
 	// 等 URL 参数做百分号编码；关闭后原样写入（文件名含 # & ? 空格时会破坏 URL 解析）。
 	EnablePathEncoding bool                `json:"enablePathEncoding"`
 	Download           DownloadSettings    `json:"download"`
 	Strm               StrmSettings        `json:"strm"`
 	RateLimit          RateLimitSettings   `json:"rateLimit"`
+	Network            NetworkSettings     `json:"network"`
 	Emby               EmbySettings        `json:"emby"`
 	Telegram           TelegramSettings    `json:"telegram"`
 	LifeMonitor        LifeMonitorSettings `json:"lifeMonitor"`
@@ -299,6 +303,13 @@ var DefaultForceProxyFormats = []string{
 	"iso", "bdmv", "bdav", "dvd", "bluray",
 }
 
+// NetworkSettings 网络监听相关设置。
+type NetworkSettings struct {
+	// AllowWebIPv6 是否允许主 HTTP 服务（8090）监听 IPv6（通配双栈）。
+	// 默认 false（仅 IPv4）；修改后需重启 FastStrm 生效。
+	AllowWebIPv6 bool `json:"allowWebIPv6"`
+}
+
 // EmbySettings emby 子项
 type EmbySettings struct {
 	URL                    string                  `json:"url"`
@@ -328,6 +339,9 @@ type EmbySettings struct {
 	// Emby 反向代理（PlaybackInfo STRM 强制 DirectPlay）
 	// 设为 0 或负数则不启动
 	ProxyPort int `json:"proxyPort"` // 反代监听端口，默认 0（不启用）
+	// ProxyAllowIPv6 是否允许 Emby 反代监听 IPv6（双栈）。默认 false，仅 IPv4。
+	// 仅影响反代端口，不影响 8090 主服务；开启前 UI 必须二次确认并提示风险。
+	ProxyAllowIPv6 bool `json:"proxyAllowIPv6"`
 	// ExternalPlayerEnabled 是否在 Web 详情页注入外部播放器起播按钮
 	// （PotPlayer / VLC / Infuse / MPV），默认 false
 	ExternalPlayerEnabled bool `json:"externalPlayerEnabled"`

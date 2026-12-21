@@ -37,18 +37,34 @@ func newLoginGuard() *loginGuard {
 
 var authLoginGuard = newLoginGuard()
 
-// loginClientKey 以 TCP 对端地址作为限速键，不信任 X-Forwarded-For，
-// 避免直连场景下通过伪造请求头绕过登录失败限制。
+// loginClientKey 返回登录限速分桶键。
+// 直连场景以 TCP 对端地址为键，不信任 X-Forwarded-For，避免伪造请求头绕过登录失败限制。
+// 飞牛统一网关场景（UDS→本机回环反代）对端恒为 127.0.0.1，此时按网关注入的
+// X-Trim-Userid 分桶，避免所有网关用户共享同一个限速桶而互相锁死。
 func loginClientKey(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil && host != "" {
-		return host
+	if err != nil || host == "" {
+		host = strings.TrimSpace(r.RemoteAddr)
 	}
-	host = strings.TrimSpace(r.RemoteAddr)
+	host = strings.Trim(host, "[]")
+	if isLoopbackPeer(host) {
+		if uid := strings.TrimSpace(r.Header.Get("X-Trim-Userid")); uid != "" {
+			return "gw:" + uid
+		}
+	}
 	if host == "" {
 		return "unknown"
 	}
 	return host
+}
+
+// isLoopbackPeer 判断直连对端是否为回环地址。
+func isLoopbackPeer(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
 
 // allow 判断当前 IP 是否允许尝试登录；被阻止时返回剩余等待时间。

@@ -185,216 +185,6 @@ export function MonitorSettingsTab(props: MonitorSettingsTabProps) {
             </div>
           </div>
 
-          {/* Poll Interval */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="space-y-3">
-              <Label>轮询间隔（秒）</Label>
-              <Input
-                type="number"
-                min="5"
-                max="300"
-                value={pollInterval}
-                onChange={(e) => setPollInterval(parseInt(e.target.value) || 10)}
-              />
-              <p className="text-xs text-muted-foreground">
-                建议 10-30 秒，太频繁可能触发限流（默认 10 秒）
-              </p>
-            </div>
-          </div>
-
-          {/* Event Types */}
-          <div className="space-y-3">
-            <Label>处理的事件类型</Label>
-            <div className="flex flex-wrap gap-5 p-3 border rounded-md">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="evt-create"
-                  checked={eventTypes.create}
-                  onCheckedChange={(checked) =>
-                    setEventTypes(prev => ({ ...prev, create: checked === true }))
-                  }
-                />
-                <label htmlFor="evt-create" className="text-sm cursor-pointer">
-                  新建/上传（生成 STRM）
-                </label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="evt-remove"
-                  checked={eventTypes.remove}
-                  onCheckedChange={(checked) =>
-                    setEventTypes(prev => ({ ...prev, remove: checked === true }))
-                  }
-                />
-                <label htmlFor="evt-remove" className="text-sm cursor-pointer">
-                  删除（移除 STRM）
-                </label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="evt-rename"
-                  checked={eventTypes.rename}
-                  onCheckedChange={(checked) =>
-                    setEventTypes(prev => ({ ...prev, rename: checked === true }))
-                  }
-                />
-                <label htmlFor="evt-rename" className="text-sm cursor-pointer">
-                  重命名
-                </label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="evt-move"
-                  checked={eventTypes.move}
-                  onCheckedChange={(checked) =>
-                    setEventTypes(prev => ({ ...prev, move: checked === true }))
-                  }
-                />
-                <label htmlFor="evt-move" className="text-sm cursor-pointer">
-                  移动
-                </label>
-              </div>
-            </div>
-          </div>
-
-          {/* Remove Empty Dirs */}
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="remove-empty"
-              checked={removeEmptyDirs}
-              onCheckedChange={(checked) => setRemoveEmptyDirs(checked === true)}
-            />
-            <label htmlFor="remove-empty" className="text-sm cursor-pointer">
-              删除文件后自动清理空父目录
-            </label>
-          </div>
-
-          {/* Notify only on error */}
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="notify-only-error"
-              checked={notifyOnlyOnError}
-              onCheckedChange={(checked) => setNotifyOnlyOnError(checked === true)}
-              className="mt-0.5"
-            />
-            <div className="space-y-1">
-              <label htmlFor="notify-only-error" className="text-sm cursor-pointer">
-                仅错误时发送 TG 通知
-              </label>
-              <p className="text-xs text-muted-foreground">
-                开启后，正常的新建/删除/移动/重命名不再逐条通知，仅发送错误和必要的汇总消息
-              </p>
-            </div>
-          </div>
-
-          {/* Move Out: Remove Local STRM */}
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="move-out-remove-strm"
-              checked={moveOutRemoveLocalStrm}
-              onCheckedChange={(checked) => setMoveOutRemoveLocalStrm(checked === true)}
-              className="mt-0.5"
-            />
-            <div className="space-y-1">
-              <label htmlFor="move-out-remove-strm" className="text-sm cursor-pointer">
-                移出监控目录时删除本地旧 STRM
-              </label>
-              <p className="text-xs text-muted-foreground">
-                文件从映射内移到非媒体目录时，删除旧位置的 STRM 与关联文件；关闭则保留旧 STRM，仅记录日志
-              </p>
-            </div>
-          </div>
-
-          {/* Legacy STRM search dirs */}
-          <details className="group space-y-3 border-t pt-4">
-            <summary className="flex cursor-pointer list-none items-center gap-2">
-              <span className="text-sm font-medium">高级：旧 STRM 扩展搜索目录</span>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                路径映射之外的本地目录
-              </span>
-              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="space-y-2 pt-2">
-              <Label htmlFor="media-mount-paths">扩展搜索目录</Label>
-              <Textarea
-                id="media-mount-paths"
-                value={mediaMountPaths}
-                onChange={(e) => setMediaMountPaths(e.target.value)}
-                placeholder={"一行一个本地绝对路径，例如：\n/app/data/media/电影\nD:\\Strm"}
-                rows={3}
-                className="font-mono text-xs"
-              />
-              <p className="text-xs text-muted-foreground">
-                当旧 STRM 不在当前路径映射内（例如以前映射到别的目录、后来改了保存路径）时，
-                删除/移动/重命名事件会先在这些目录里按文件名找旧 STRM 再清理。留空表示只在路径映射内查找。
-              </p>
-              <p className="text-xs text-muted-foreground">
-                目录越多，单次事件处理越慢；请只填确实存放过旧 STRM 的目录。
-              </p>
-            </div>
-          </details>
-
-          {/* Min File Size */}
-          <div className="space-y-3">
-            <Label>最小文件大小（MB）</Label>
-            <Input
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="留空或 0 表示不过滤"
-              value={minFileSizeMb}
-              onChange={(e) => {
-                setMinFileSizeMb(e.target.value);
-              }}
-              className="max-w-xs"
-            />
-            <p className="text-xs text-muted-foreground">
-              小于此阈值的文件跳过 STRM 生成（如封面、NFO 等小文件）。0 表示不过滤。
-            </p>
-          </div>
-
-          {/* First Pull Mode */}
-          <div className="space-y-3">
-            <Label>首次拉取模式</Label>
-            <Select
-              value={firstPullMode}
-              onValueChange={(v: "latest" | "all" | "last") => setFirstPullMode(v)}
-            >
-              <SelectTrigger className="w-full max-w-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="latest">从当前时间开始（推荐）</SelectItem>
-                <SelectItem value="all">拉取全部历史事件</SelectItem>
-                <SelectItem value="last">从上次断点继续</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              仅在首次启动且没有历史游标时生效；之后始终从上次游标续传。
-            </p>
-          </div>
-
-          {/* Move Media Mode */}
-          <div className="space-y-3">
-            <Label>移动事件处理模式</Label>
-            <Select
-              value={moveMediaMode}
-              onValueChange={(v: "recreate" | "local_move") => setMoveMediaMode(v)}
-            >
-              <SelectTrigger className="w-full max-w-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="local_move">本地移动 STRM（推荐）</SelectItem>
-                <SelectItem value="recreate">删除旧 STRM 并重新生成</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              文件被移动时的处理策略。<strong>local_move</strong>：本地直接 rename STRM 文件，速度快；
-              <strong>recreate</strong>：删除旧 STRM 后用新 pickcode 重新生成，更可靠但需调用 115 API。
-            </p>
-          </div>
-
           {/* Path Mappings（严格对齐用户"移动端 4 行规格"文字图，1:1）
              ============================================================
              移动端（<640px）每行 4 行堆叠（与截图 / 文字图完全一致）：
@@ -779,6 +569,221 @@ export function MonitorSettingsTab(props: MonitorSettingsTabProps) {
               </div>
             </div>
           )}
+          {/* 高级选项（低频参数，默认折叠） */}
+          <details className="group space-y-3 border-t pt-4">
+            <summary className="flex cursor-pointer list-none items-center gap-2">
+              <span className="text-sm font-medium">高级选项</span>
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                轮询间隔 / 事件类型 / 移动处理 / 最小文件大小 / 通知
+              </span>
+              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-4 pt-2">
+          {/* Poll Interval */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-3">
+              <Label>轮询间隔（秒）</Label>
+              <Input
+                type="number"
+                min="5"
+                max="300"
+                value={pollInterval}
+                onChange={(e) => setPollInterval(parseInt(e.target.value) || 10)}
+              />
+              <p className="text-xs text-muted-foreground">
+                建议 10-30 秒，太频繁可能触发限流（默认 10 秒）
+              </p>
+            </div>
+          </div>
+
+          {/* Event Types */}
+          <div className="space-y-3">
+            <Label>处理的事件类型</Label>
+            <div className="flex flex-wrap gap-5 p-3 border rounded-md">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="evt-create"
+                  checked={eventTypes.create}
+                  onCheckedChange={(checked) =>
+                    setEventTypes(prev => ({ ...prev, create: checked === true }))
+                  }
+                />
+                <label htmlFor="evt-create" className="text-sm cursor-pointer">
+                  新建/上传（生成 STRM）
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="evt-remove"
+                  checked={eventTypes.remove}
+                  onCheckedChange={(checked) =>
+                    setEventTypes(prev => ({ ...prev, remove: checked === true }))
+                  }
+                />
+                <label htmlFor="evt-remove" className="text-sm cursor-pointer">
+                  删除（移除 STRM）
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="evt-rename"
+                  checked={eventTypes.rename}
+                  onCheckedChange={(checked) =>
+                    setEventTypes(prev => ({ ...prev, rename: checked === true }))
+                  }
+                />
+                <label htmlFor="evt-rename" className="text-sm cursor-pointer">
+                  重命名
+                </label>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="evt-move"
+                  checked={eventTypes.move}
+                  onCheckedChange={(checked) =>
+                    setEventTypes(prev => ({ ...prev, move: checked === true }))
+                  }
+                />
+                <label htmlFor="evt-move" className="text-sm cursor-pointer">
+                  移动
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {/* Remove Empty Dirs */}
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="remove-empty"
+              checked={removeEmptyDirs}
+              onCheckedChange={(checked) => setRemoveEmptyDirs(checked === true)}
+            />
+            <label htmlFor="remove-empty" className="text-sm cursor-pointer">
+              删除文件后自动清理空父目录
+            </label>
+          </div>
+
+          {/* Notify only on error */}
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="notify-only-error"
+              checked={notifyOnlyOnError}
+              onCheckedChange={(checked) => setNotifyOnlyOnError(checked === true)}
+              className="mt-0.5"
+            />
+            <div className="space-y-1">
+              <label htmlFor="notify-only-error" className="text-sm cursor-pointer">
+                仅错误时发送 TG 通知
+              </label>
+              <p className="text-xs text-muted-foreground">
+                开启后，正常的新建/删除/移动/重命名不再逐条通知，仅发送错误和必要的汇总消息
+              </p>
+            </div>
+          </div>
+
+          {/* Move Out: Remove Local STRM */}
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="move-out-remove-strm"
+              checked={moveOutRemoveLocalStrm}
+              onCheckedChange={(checked) => setMoveOutRemoveLocalStrm(checked === true)}
+              className="mt-0.5"
+            />
+            <div className="space-y-1">
+              <label htmlFor="move-out-remove-strm" className="text-sm cursor-pointer">
+                移出监控目录时删除本地旧 STRM
+              </label>
+              <p className="text-xs text-muted-foreground">
+                文件从映射内移到非媒体目录时，删除旧位置的 STRM 与关联文件；关闭则保留旧 STRM，仅记录日志
+              </p>
+            </div>
+          </div>
+
+          {/* Legacy STRM search dirs（平铺在高级选项内） */}
+          <div className="space-y-2 border-t pt-4">
+            <Label htmlFor="media-mount-paths">旧 STRM 扩展搜索目录</Label>
+              <Label htmlFor="media-mount-paths">扩展搜索目录</Label>
+              <Textarea
+                id="media-mount-paths"
+                value={mediaMountPaths}
+                onChange={(e) => setMediaMountPaths(e.target.value)}
+                placeholder={"一行一个本地绝对路径，例如：\n/app/data/media/电影\nD:\\Strm"}
+                rows={3}
+                className="font-mono text-xs"
+              />
+              <p className="text-xs text-muted-foreground">
+                当旧 STRM 不在当前路径映射内（例如以前映射到别的目录、后来改了保存路径）时，
+                删除/移动/重命名事件会先在这些目录里按文件名找旧 STRM 再清理。留空表示只在路径映射内查找。
+              </p>
+              <p className="text-xs text-muted-foreground">
+                目录越多，单次事件处理越慢；请只填确实存放过旧 STRM 的目录。
+              </p>
+          </div>
+
+          {/* Min File Size */}
+          <div className="space-y-3">
+            <Label>最小文件大小（MB）</Label>
+            <Input
+              type="number"
+              min="0"
+              step="0.1"
+              placeholder="留空或 0 表示不过滤"
+              value={minFileSizeMb}
+              onChange={(e) => {
+                setMinFileSizeMb(e.target.value);
+              }}
+              className="max-w-xs"
+            />
+            <p className="text-xs text-muted-foreground">
+              小于此阈值的文件跳过 STRM 生成（如封面、NFO 等小文件）。0 表示不过滤。
+            </p>
+          </div>
+
+          {/* First Pull Mode */}
+          <div className="space-y-3">
+            <Label>首次拉取模式</Label>
+            <Select
+              value={firstPullMode}
+              onValueChange={(v: "latest" | "all" | "last") => setFirstPullMode(v)}
+            >
+              <SelectTrigger className="w-full max-w-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="latest">从当前时间开始（推荐）</SelectItem>
+                <SelectItem value="all">拉取全部历史事件</SelectItem>
+                <SelectItem value="last">从上次断点继续</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              仅在首次启动且没有历史游标时生效；之后始终从上次游标续传。
+            </p>
+          </div>
+
+          {/* Move Media Mode */}
+          <div className="space-y-3">
+            <Label>移动事件处理模式</Label>
+            <Select
+              value={moveMediaMode}
+              onValueChange={(v: "recreate" | "local_move") => setMoveMediaMode(v)}
+            >
+              <SelectTrigger className="w-full max-w-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="local_move">本地移动 STRM（推荐）</SelectItem>
+                <SelectItem value="recreate">删除旧 STRM 并重新生成</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              文件被移动时的处理策略。<strong>local_move</strong>：本地直接 rename STRM 文件，速度快；
+              <strong>recreate</strong>：删除旧 STRM 后用新 pickcode 重新生成，更可靠但需调用 115 API。
+            </p>
+          </div>
+
+            </div>
+          </details>
+
         </div>
       </section>
 

@@ -301,3 +301,51 @@ func TestIsAuxSyncFile(t *testing.T) {
 		}
 	}
 }
+
+// TestEnqueueMetadataSync_BurstNoLostWakeup 回归：backlog 溢出后释放 worker，
+// 反复多轮不得出现任务滞留在 backlog（早期实现存在丢失唤醒，约 2-3% 概率卡 1 个任务）。
+func TestEnqueueMetadataSync_BurstNoLostWakeup(t *testing.T) {
+	const rounds = 40
+	for round := 0; round < rounds; round++ {
+		m := &Monitor{}
+		release := make(chan struct{})
+		started := make(chan struct{}, 2)
+		var calls atomic.Int32
+		m.metadataSyncFn = func(_ context.Context, _ string, _ client115.LifeEventItem, localDir string, _ *client115.LifeClient) (string, error) {
+			if calls.Add(1) <= 2 {
+				started <- struct{}{}
+				<-release
+			}
+			return localDir, nil
+		}
+		localDir := t.TempDir()
+		for i := 0; i < 2; i++ {
+			if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "first.srt"}, localDir, nil) {
+				t.Fatalf("round %d: first enqueue rejected", round)
+			}
+		}
+		for i := 0; i < 2; i++ {
+			select {
+			case <-started:
+			case <-time.After(2 * time.Second):
+				t.Fatalf("round %d: worker 未启动", round)
+			}
+		}
+		for i := 0; i < 100; i++ {
+			if !m.enqueueMetadataSync("acc", client115.LifeEventItem{FileName: "burst.srt"}, localDir, nil) {
+				t.Fatalf("round %d: burst 第 %d 个任务不应被拒绝", round, i+1)
+			}
+		}
+		close(release)
+		deadline := time.Now().Add(2 * time.Second)
+		for calls.Load() < 102 && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
+		if got := calls.Load(); got != 102 {
+			m.metadataBacklogMu.Lock()
+			bl := len(m.metadataBacklog)
+			m.metadataBacklogMu.Unlock()
+			t.Fatalf("round %d: 辅助文件同步次数 = %d, want 102 (backlog=%d, chan=%d)", round, got, bl, len(m.metadataJobs))
+		}
+	}
+}

@@ -126,7 +126,9 @@ func initPhase6Deps(
 		if strm.IsUnusablePrefix(life.StrmPrefix) {
 			prefix, source := strm.ResolveStrmPrefix([]string{life.StrmPrefix}, strm.PortFromBaseURL(execDeps.BaseURL))
 			if source == "auto_lan_ip" {
-				logger.S().Warnf("[LifeMonitor] STRM 前缀未配置，已自动使用内网地址 %s", prefix)
+				logger.S().Warnf("[LifeMonitor] STRM 前缀未配置，已自动使用内网地址 %s（建议在设置中填写固定地址或域名）", prefix)
+			} else if source == "unresolved" {
+				logger.S().Warnf("[LifeMonitor] STRM 前缀未配置且无法自动探测内网地址，请到 设置 → 常规 填写 STRM 前缀（建议使用 DDNS 域名）")
 			}
 			life.StrmPrefix = prefix
 		}

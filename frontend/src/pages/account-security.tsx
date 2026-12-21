@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { UserCog } from "lucide-react";
 import { toast } from "sonner";
 import axiosInstance, { getUsername, setUsername, clearToken, clearUsername, setMustChangePassword } from "@/lib/axios";
+import { withAppBase } from "@/lib/appBase";
 
 export default function AccountSecurityPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [currentPwd, setCurrentPwd] = useState("");
@@ -87,7 +88,7 @@ export default function AccountSecurityPage({ embedded = false }: { embedded?: b
         setUsername(trimmedUsername);
         clearToken();
         clearUsername();
-        window.location.href = "/login";
+        window.location.href = withAppBase("/login");
         return;
       }
 

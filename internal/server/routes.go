@@ -102,6 +102,8 @@ func RegisterRoutes(
 		// 运行状态 / 系统事件（当前进程，不是任务日志）
 		{Method: http.MethodGet, Path: "/api/runtime/status", Handler: corsJWT(handler.HandleRuntimeStatus(embyDeps))},
 		{Method: http.MethodGet, Path: "/api/runtime/journal", Handler: corsJWT(handler.HandleRuntimeJournal())},
+		// 网络监听状态（8090 IPv4/IPv6 开关、是否需重启生效）
+		{Method: http.MethodGet, Path: "/api/network/status", Handler: corsJWT(handler.HandleNetworkStatus(embyDeps))},
 
 		// STRM 缓存管理
 		{Method: http.MethodPost, Path: "/api/strm/cache/clear", Handler: corsJWT(handler.HandleStrmCacheClear())},

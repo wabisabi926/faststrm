@@ -98,24 +98,19 @@ func (m *Monitor) metadataWorker() {
 }
 
 // pumpMetadataBacklog 把 backlog 中的任务尽量搬进 jobs 通道；通道满即停。
-// 先摘除再投递，避免并发 pump 时同一任务被重复投递。
+// 关键：取队首与非阻塞投递必须在同一把 metadataBacklogMu 锁内完成。
+// 若像早期实现那样先解锁再投递、失败后再加锁放回，会出现丢失唤醒：
+// 在“取出”与“放回”之间 worker 可能已把通道排空并各自 pump（看到 backlog 为空而返回），
+// 任务放回后再无人投递，永久滞留在 backlog。
 func (m *Monitor) pumpMetadataBacklog() {
-	for {
-		m.metadataBacklogMu.Lock()
-		if len(m.metadataBacklog) == 0 {
-			m.metadataBacklogMu.Unlock()
-			return
-		}
-		job := m.metadataBacklog[0]
-		m.metadataBacklog = m.metadataBacklog[1:]
-		m.metadataBacklogMu.Unlock()
-
+	m.metadataBacklogMu.Lock()
+	defer m.metadataBacklogMu.Unlock()
+	for len(m.metadataBacklog) > 0 {
 		select {
-		case m.metadataJobs <- job:
+		case m.metadataJobs <- m.metadataBacklog[0]:
+			m.metadataBacklog = m.metadataBacklog[1:]
 		default:
-			m.metadataBacklogMu.Lock()
-			m.metadataBacklog = append([]metadataJob{job}, m.metadataBacklog...)
-			m.metadataBacklogMu.Unlock()
+			// 通道仍满：backlog 原样保留，worker 完成当前任务后会再次 pump。
 			return
 		}
 	}
