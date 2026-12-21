@@ -157,81 +157,6 @@ export function BasicSettingsTab(props: BasicSettingsTabProps) {
 
   return (
     <div className="space-y-6">
-      {/* 基础设置（低频，默认折叠） */}
-      <CollapsibleSection
-        title="高级：文件类型与 User-Agent"
-        description="User-Agent 与扩展名保持默认即可；仅在需要特殊格式或自定义 UA 时修改。"
-        summary={`视频 ${strmExtensionsInput.trim() ? strmExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 17} 项 · 元数据 ${downloadExtensionsInput.trim() ? downloadExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 6} 项`}
-      >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label>User-Agent</Label>
-              <button
-                type="button"
-                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() => setData({ ...data, ["user-agent"]: DEFAULT_USER_AGENT })}
-              >
-                填入默认值
-              </button>
-            </div>
-            <Input
-              value={data["user-agent"] || ""}
-              onChange={(e) =>
-                setData({ ...data, ["user-agent"]: e.target.value })
-              }
-              placeholder="留空使用内置默认 UA"
-            />
-            <p className="text-xs text-muted-foreground">
-              访问 115 API 和后台任务时使用的兜底 UA；播放时优先使用播放器自己的 UA。
-              <span className="font-medium">留空使用内置默认 UA</span>，不会写回配置；需要显式配置时点「填入默认值」。
-            </p>
-          </div>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label>STRM 文件扩展名</Label>
-              <button
-                type="button"
-                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() => setStrmExtensionsInput(DEFAULT_STRM_EXTENSIONS.join(", "))}
-              >
-                填入默认值
-              </button>
-            </div>
-            <Input
-              value={strmExtensionsInput}
-              onChange={(e) => setStrmExtensionsInput(e.target.value)}
-              placeholder={DEFAULT_STRM_EXTENSIONS.join(", ")}
-            />
-            <p className="text-xs text-muted-foreground">
-              逗号分隔，自动添加点号前缀；BDMV/STREAM 目录内的视频流不生成 STRM。
-              <span className="font-medium">留空使用内置默认 17 项</span>，不会写回配置；需要显式配置时点「填入默认值」。
-            </p>
-          </div>
-          <div className="space-y-3 md:col-span-2">
-            <div className="flex items-center justify-between">
-              <Label>附带下载的元数据扩展名</Label>
-              <button
-                type="button"
-                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                onClick={() => setDownloadExtensionsInput(DEFAULT_DOWNLOAD_EXTENSIONS.join(", "))}
-              >
-                填入默认值
-              </button>
-            </div>
-            <Input
-              value={downloadExtensionsInput}
-              onChange={(e) => setDownloadExtensionsInput(e.target.value)}
-              placeholder={DEFAULT_DOWNLOAD_EXTENSIONS.join(", ")}
-            />
-            <p className="text-xs text-muted-foreground">
-              逗号分隔，自动添加点号前缀。<span className="font-medium">留空 = 不下载任何附带文件</span>；
-              需要时点「填入默认值」（srt, ass, sub, nfo, jpg, png）。
-            </p>
-          </div>
-        </div>
-      </CollapsibleSection>
-
       {/* STRM 生成设置 */}
       <section className="border rounded-md p-3 sm:p-5 space-y-5">
         <div>
@@ -518,6 +443,81 @@ export function BasicSettingsTab(props: BasicSettingsTabProps) {
         </details>
       </section>
 
+
+      {/* 基础设置（低频，默认折叠） */}
+      <CollapsibleSection
+        title="高级：文件类型与 User-Agent"
+        description="User-Agent 与扩展名保持默认即可；仅在需要特殊格式或自定义 UA 时修改。"
+        summary={`视频 ${strmExtensionsInput.trim() ? strmExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 17} 项 · 元数据 ${downloadExtensionsInput.trim() ? downloadExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 6} 项`}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <Label>User-Agent</Label>
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                onClick={() => setData({ ...data, ["user-agent"]: DEFAULT_USER_AGENT })}
+              >
+                填入默认值
+              </button>
+            </div>
+            <Input
+              value={data["user-agent"] || ""}
+              onChange={(e) =>
+                setData({ ...data, ["user-agent"]: e.target.value })
+              }
+              placeholder="留空使用内置默认 UA"
+            />
+            <p className="text-xs text-muted-foreground">
+              访问 115 API 和后台任务时使用的兜底 UA；播放时优先使用播放器自己的 UA。
+              <span className="font-medium">留空使用内置默认 UA</span>，不会写回配置；需要显式配置时点「填入默认值」。
+            </p>
+          </div>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <Label>STRM 文件扩展名</Label>
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                onClick={() => setStrmExtensionsInput(DEFAULT_STRM_EXTENSIONS.join(", "))}
+              >
+                填入默认值
+              </button>
+            </div>
+            <Input
+              value={strmExtensionsInput}
+              onChange={(e) => setStrmExtensionsInput(e.target.value)}
+              placeholder={DEFAULT_STRM_EXTENSIONS.join(", ")}
+            />
+            <p className="text-xs text-muted-foreground">
+              逗号分隔，自动添加点号前缀；BDMV/STREAM 目录内的视频流不生成 STRM。
+              <span className="font-medium">留空使用内置默认 17 项</span>，不会写回配置；需要显式配置时点「填入默认值」。
+            </p>
+          </div>
+          <div className="space-y-3 md:col-span-2">
+            <div className="flex items-center justify-between">
+              <Label>附带下载的元数据扩展名</Label>
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                onClick={() => setDownloadExtensionsInput(DEFAULT_DOWNLOAD_EXTENSIONS.join(", "))}
+              >
+                填入默认值
+              </button>
+            </div>
+            <Input
+              value={downloadExtensionsInput}
+              onChange={(e) => setDownloadExtensionsInput(e.target.value)}
+              placeholder={DEFAULT_DOWNLOAD_EXTENSIONS.join(", ")}
+            />
+            <p className="text-xs text-muted-foreground">
+              逗号分隔，自动添加点号前缀。<span className="font-medium">留空 = 不下载任何附带文件</span>；
+              需要时点「填入默认值」（srt, ass, sub, nfo, jpg, png）。
+            </p>
+          </div>
+        </div>
+      </CollapsibleSection>
 
       {/* 115 请求控制：QPM 分桶 + 并发 */}
       <CollapsibleSection

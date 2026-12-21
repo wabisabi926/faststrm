@@ -130,7 +130,8 @@ export function WebhookSection({
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          URL 由当前浏览器地址生成。请确认 Emby 服务器能访问该地址；如果 FastStrm 通过反代/外网访问，请把主机名替换成 Emby 可达的地址。
+          地址优先使用「设置 → 常规 → 外部访问地址」，留空时自动使用可用的 STRM 前缀（否则按当前访问地址推断）。
+          请确认 Emby 服务器能访问该地址；如通过飞牛网关或域名访问，建议在常规设置中填写 Emby 可达的地址。
         </p>
       </div>
 
