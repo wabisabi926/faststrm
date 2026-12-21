@@ -1,9 +1,9 @@
 # FastStrm dev 分支交接文档
 
 > 交接日期：2026-12-21  
-> 当前分支：`dev`（`origin/dev`，最新提交 `bd39b54`，另含本轮未提交的 IPv6 策略与设置精简改动）  
-> 当前 `main`：`b2d0682`（v1.5.15，保持不动）  
-> 状态：**dev 测试包已在飞牛实机验证通过；v1.6.0 为首次提交飞牛应用中心的目标版本；本轮在 dev 上追加 IPv6 策略收紧与设置精简（见第 9 节），未合并 main、未发版**
+> 当前分支：`dev`（`origin/dev`，最新提交 `4a15ada1`，所有改动已提交推送）  
+> 当前 `main`：`b2d0682`（v1.5.15）  
+> 状态：**v1.6.0 已完成，dev 测试包经飞牛实机 + Edge 网关复测全绿（见第 17 节）；待用户确认后合并 main、打 tag、发版与提交应用中心**。工作区仅有 `.workbuddy/` 记忆目录，无待提交代码。
 
 ---
 
@@ -11,14 +11,14 @@
 
 - 飞牛应用中心审核反馈：v1.5.15 监听公网 IPv6 的 8090/TCP。
 - **根因已定位**：Go 对 `net.Listen("tcp", "0.0.0.0:port")` 会按通配地址选 IPv6 双栈（Windows 实测 `Addr=[::]:port`，Linux 同样逻辑）。所以仅写 `0.0.0.0` 不等于 IPv4-only，必须显式 `tcp4`。
-- dev 分支已完成整改并通过飞牛实机验证；正式版本目标 **v1.6.0**。`main` 仍是 v1.5.15，审核问题在 main 上仍然存在，**不要在发版流程完成前合并**。
-- dev 测试包版本号固定为 `1.5.99`（纯数字，便于 fnpack 签名），仅用于实机验证，**不要提交应用中心**。
+- dev 分支已完成整改并通过飞牛实机复测；正式版本为 **v1.6.0**，合并 main 后审核问题即被修复。
+- dev 测试包版本号固定为 `1.5.99`（纯数字，便于 fnpack 签名），仅用于实机验证，**不要提交应用中心**；发版包由 tag 触发 Release 产出。
 
 ## 2. 分支与提交
 
 ```text
 main  b2d0682  fix(handler): 修复 fNOS 应用自有目录未纳入允许根   (v1.5.15)
-dev   8fcde60  fix(monitor): 修复辅助同步队列丢失唤醒；feat(settings): 新增 publicBaseUrl；chore(fnos): 收敛入口
+dev   4a15ada1  revert(settings): Emby 通知开关回到播放页 Webhook 区块   (v1.6.0，实机复测通过)
 ```
 
 dev 关键提交（从旧到新）：
@@ -34,6 +34,11 @@ dev 关键提交（从旧到新）：
 | `60a6343` | 修正双栈 E2E 断言（Linux `ss -4` 不列 IPv4 映射地址） |
 | `d973743` | 修复 `TestEmbyProxySettingsLifecycle` 端口被并行测试抢占的偶发失败 |
 | `8fcde60` | 修复 `pumpMetadataBacklog` 丢失唤醒 + 新增 `publicBaseUrl` + FNOS 入口收敛 |
+| `b0431c81` / `0d6e62e0` | IPv6 策略收紧、设置精简、常规页 STRM 生成顺序与回调说明 |
+| `2c70c32f` → `b362e59d` | 设置中心重构（单入口六分组）→ 按业务域定稿，统一保存与集中 IPv6 开关 |
+| `ad1caf88` / `b02f0489` | 按效果图扁平化 → 网络中心并入基础页，侧边栏收敛为 5 项 |
+| `ccc83691` / `980be94a` | Cookie 巡检并入监控与巡检、账号页改名 → 基础页删访问区块、回调地址收进高级选项 |
+| `b08e2eac` / `4a15ada1` | Emby 通知开关移入通知中心 → 撤回，回到播放页 Webhook 区块（最终状态） |
 
 源码版本号已统一为 `v1.6.0`（`cmd/server/main.go`、`frontend/package.json`、`FNOS/*/manifest`）；dev 测试包仍由 workflow 注入 `1.5.99`。
 
@@ -153,21 +158,21 @@ git status --short && git log --oneline -5
 - `scripts/verify-fnos-gateway.sh`：实机验证脚本（只读检查）
 - `.github/workflows/dev-verify.yml` / `dev-fnos-build.yml`：CI 定义
 
-## 9. 首次递交前的追加改动（v1.6.0，未提交）
+## 9. 首次递交前的追加改动（v1.6.0，已提交 b0431c81）
 
 - IPv6 策略：不再自动探测公网 IPv6 写入 STRM 前缀（`ResolveStrmPrefix` 仅支持显式配置或 LAN IPv4 兜底）；`strmPrefix`/`publicBaseUrl` 保存时对 IPv6 字面量、格式错误、回环地址返回非阻断 `warnings`；`DetectLANIP` 优先默认路由出口并跳过虚拟网卡。
 - 反代监听收紧：`listenProxy` 对具体 IPv6 地址在 `proxyAllowIPv6=false` 时直接拒绝；具体 IPv4/主机名强制 `tcp4`。
 - 设置精简：常规页「网络访问（IPv4 / IPv6）」移到页底并折叠（标题、默认关闭说明、风险提示与二次确认保留）；「高级：文件类型与 User-Agent」折叠；路由策略内「高级：并发与分片参数」二级折叠；STRM 前缀新增「填入当前访问地址」与本地提示；`publicBaseUrl` 改名「外部访问地址（可选，默认使用 STRM 前缀）」，留空回退到可用的 `strmPrefix`；生活事件高级选项、Emby 反代 IPv6 与诊断详情、Telegram 轮询/Webhook 状态、清理保护阈值默认折叠。
 - 文档：修正 unified-gateway/gateway-fnos-verify，新增 `.changes/v1.6.0.md` 与 Wiki 版本更新日志条目。
 
-## 10. 设置中心重构（v1.6.0，未提交）
+## 10. 设置中心重构（v1.6.0，已提交 2c70c32f）
 
 - 侧边栏「设置」分组直接列出 6 个分类（无二级导航列）：基础 `/settings`、网络中心 `/settings/network`、播放与 Emby `/settings/playback`、生活事件监控 `/settings/monitor`、通知 `/settings/notify`、安全与维护 `/settings/security`。
 - 旧路由兼容：`/notify`（emby→playback，alerts→notify?tab=alerts，其余→notify）、`/account-security`、`/tg-notify`、`/emby-notify`、`/notify/users`、`/account-alerts` 均重定向到新路径。
 - 组件拆分：`pages/settings/SettingsShell.tsx`、`GeneralSettingsTab.tsx`、`NetworkCenterTab.tsx`、`PlaybackSettingsTab.tsx`、`StrmRouteStrategyCard.tsx`、`MonitorSettingsPage.tsx`、`NotifySettingsTab.tsx`、`SecurityMaintenanceTab.tsx`；原 `BasicSettingsTab.tsx`、`notification-center.tsx` 旧实现已移除/改跳转。
 - 清理策略与 Cookie 巡检改为在「安全与维护」编辑，清理页与网盘账号页只读摘要+链接；日志侧「生活事件」改名「生活事件日志」，设置侧改名「生活事件监控」。
 
-## 11. 设置中心最终调整（提交待定，未提交）
+## 11. 设置中心最终调整（已提交 b362e59d）
 
 - 基础：合并「高级：文件类型与 URL 编码」；新增「媒体库维护：STRM 清理策略」（清理策略从安全与维护迁入，全量对账归属基础）；含 115 请求控制，统一一个保存按钮。
 - 网络中心：新增「高级：回调地址」（publicBaseUrl 折叠）；IPv6 监听集中展示 8090 与 8097 两个开关（8097 走 /api/emby/settings 热重启，失败回滚）；公网访问指引压缩为一句提示 + 文档链接。
@@ -175,7 +180,7 @@ git status --short && git log --oneline -5
 - 生活事件监控：高级选项移到页面最后；清理策略不在此页。
 - 侧边栏「通知」改回「通知中心」，「安全与维护」改为「账号与安全」，路由 `/settings/account`（`/settings/security` 重定向），清理页链接改回 `/settings`。
 
-## 12. 设置页扁平化（效果图定稿，未提交）
+## 12. 设置页扁平化（效果图定稿，已提交 ad1caf88）
 - 侧边栏 6 项不变；每页内部取消跨页跳转、取消折叠套折叠，每页最多一个「展开高级选项」，内部平铺。
 - 基础：STRM 前缀只在网络中心维护，基础页放文件过滤 + 一个高级折叠（URL 编码/扩展名/UA/限流/清理策略）。
 - 网络中心：回调地址平铺进访问地址卡片；8090/8097 双 IPv6 开关集中。
@@ -183,21 +188,26 @@ git status --short && git log --oneline -5
 - 通知中心：Telegram 与账号告警同页，子组件注册保存函数，页面统一一个保存按钮。
 - 生活事件：旧 STRM 扩展搜索目录平铺进高级选项，无嵌套 details。
 
-## 13. 网络中心并入基础（定稿，未提交）
+## 13. 网络中心并入基础（定稿，已提交 b02f0489）
 - 侧边栏由 6 项收敛为 5 项：基础 / 播放与 Emby / 生活事件监控 / 通知中心 / 账号与安全；`/settings/network` 重定向到 `/settings`。
 - STRM 前缀、回调地址、8090/8097 双 IPv6 开关、公网访问提示全部并入 `GeneralSettingsTab`；`NetworkCenterTab.tsx` 删除。
 - 基础页单页保存：先 POST `/api/settings`（含 strmPrefix/publicBaseUrl/network），再按差异 POST `/api/emby/settings`（proxyAllowIPv6，失败回滚），最后刷新监听状态。
 
-## 14. 巡检并入监控与巡检（定稿，未提交）
+## 14. 巡检并入监控与巡检（定稿，已提交 ccc83691）
 - Cookie 主动巡检从「账号与安全」移到「监控与巡检」页顶部（`CookieInspectCard.tsx` 独立组件），与生活事件监控同类集中；该页两个独立保存按钮分别对应巡检与监控。
 - 侧边栏「生活事件监控」改名「监控与巡检」，「账号与安全」改名「管理员账号」（仅改密）；路由不变。
 - 网盘账号页健康面板的「修改巡检设置」链接改到 `/settings/monitor`。
 
-## 15. 关联链接与 Emby 通知归属（提交待定）
+## 15. 关联链接与 Emby 通知归属（已提交 b08e2eac，后由 4a15ada1 撤回通知拆分）
 - 基础页反代 IPv6 开关的禁用提示加「去播放与 Emby 启用 →」链接（仅此一处上下文链接，其他页仍无跨页跳转）。
 - Emby 的 5 个事件通知开关从播放页移到通知中心（`EmbyNotifyTogglesTab.tsx`），只 patch 这 5 个字段，不覆盖连接/反代/Webhook；通知中心三个渠道共用底部一个保存按钮。
 
-## 16. 撤回通知开关拆分（最终）
+## 16. 撤回通知开关拆分（最终，提交 4a15ada1）
 - 综合判断：Emby 的 Webhook 地址、鉴权密钥与 5 个事件通知开关属于同一条配置链路，拆到通知中心会把刚消掉的跨页跳转装回一半。
 - 因此 5 个通知开关回到「播放与 Emby」Webhook 区块；通知中心只保留 Telegram 与账号告警；删除 EmbyNotifyTogglesTab.tsx。
 - 基础页反代 IPv6 禁用提示的「去播放与 Emby 启用 →」链接保留（属于完成当前操作的动作链接，不是重复设置）。
+
+## 17. 最终实机复测（2026-12-21，4a15ada1 / v1.6.0，全绿）
+- 环境：NAS 192.168.50.250，飞牛网关 `http://192.168.50.250:5666/app/faststrm`（5666 为网关端口）；直连 8090 health 200；界面左下角版本 v1.6.0。
+- 通过项：① 设置侧边栏 5 项（基础 / 播放与 Emby / 监控与巡检 / 通知中心 / 管理员账号），5 个深链直接访问与刷新均正常、无 404/白屏；② 基础页首屏仅 STRM 生成 + IPv6 监听，回调地址在「展开高级选项」末项；③ 8090/8097 默认 IPv4 only，两个 IPv6 开关默认关闭，8090 需重启、8097 热生效，开启均弹风险二次确认，取消不改配置；④ 播放页 Webhook 区块含 5 个通知开关（入库/删除/播放/播放进度/剧情简介），通知中心仅 Telegram + 账号告警；⑤ 保存—刷新持久化通过（临时值写入→刷新仍在→清空→刷新恢复），测试值已还原，未改动真实配置。
+- 结论：可进入发版流程（合并 main → tag v1.6.0 → Release → 应用中心），tag 需用户明确同意。
