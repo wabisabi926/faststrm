@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Activity,
   BellRing,
   Network,
   PlayCircle,
-  Settings as SettingsIcon,
   ShieldCheck,
   SlidersHorizontal,
   type LucideIcon,
@@ -74,8 +73,8 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
 ];
 
 /**
- * 设置中心统一外壳：单一入口 + 分组二级导航（桌面左侧 / 手机顶部页签）。
- * 各分组页面只负责自己的内容，路由由 App.tsx 映射。
+ * 设置中心外壳：分组导航在侧边栏（桌面）；窄屏侧边栏收起时用顶部页签切换。
+ * 内容区只展示当前分组标题与说明，不再重复一列左侧导航。
  */
 export function SettingsShell({
   active,
@@ -87,18 +86,13 @@ export function SettingsShell({
   const navigate = useNavigate();
   const activeTab = SETTINGS_TABS.find((t) => t.id === active) ?? SETTINGS_TABS[0];
   return (
-    <div className="mx-auto max-w-6xl space-y-4 pb-8">
+    <div className="mx-auto max-w-5xl space-y-4 pb-8">
       <div className="px-1">
-        <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
-          <SettingsIcon className="h-6 w-6" />
-          设置
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          按用途分组管理 FastStrm 配置；低频与高风险选项默认折叠。
-        </p>
+        <h1 className="text-xl font-semibold sm:text-2xl">{activeTab.label}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{activeTab.description}</p>
       </div>
 
-      {/* 手机 / 窄屏：顶部横向页签 */}
+      {/* 手机 / 窄屏：侧边栏收起时用顶部页签切换分组 */}
       <div className="md:hidden">
         <PageTabs
           tabs={SETTINGS_TABS.map((t) => ({ id: t.id, label: t.label, icon: t.icon }))}
@@ -109,43 +103,9 @@ export function SettingsShell({
           }}
           ariaLabel="设置分组"
         />
-        <p className="mt-2 px-1 text-xs text-muted-foreground">{activeTab.description}</p>
       </div>
 
-      <div className="flex flex-col gap-4 md:flex-row md:items-start">
-        {/* 桌面：左侧二级导航 */}
-        <nav
-          aria-label="设置分组"
-          className="hidden w-52 shrink-0 flex-col gap-1 md:sticky md:top-4 md:flex"
-        >
-          {SETTINGS_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = tab.id === active;
-            return (
-              <Link
-                key={tab.id}
-                to={tab.path}
-                aria-current={isActive ? "page" : undefined}
-                className={`flex items-start gap-2.5 rounded-md px-3 py-2 text-sm transition-colors ${
-                  isActive
-                    ? "bg-muted font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                }`}
-              >
-                <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block">{tab.label}</span>
-                  <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                    {tab.description}
-                  </span>
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="min-w-0 flex-1">{children}</div>
-      </div>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }

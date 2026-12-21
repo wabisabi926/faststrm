@@ -162,7 +162,7 @@ git status --short && git log --oneline -5
 
 ## 10. 设置中心重构（v1.6.0，未提交）
 
-- 侧边栏「设置」收敛为单入口 `/settings`，内部 6 个分组：基础 `/settings`、网络中心 `/settings/network`、播放与 Emby `/settings/playback`、生活事件监控 `/settings/monitor`、通知 `/settings/notify`、安全与维护 `/settings/security`。
+- 侧边栏「设置」分组直接列出 6 个分类（无二级导航列）：基础 `/settings`、网络中心 `/settings/network`、播放与 Emby `/settings/playback`、生活事件监控 `/settings/monitor`、通知 `/settings/notify`、安全与维护 `/settings/security`。
 - 旧路由兼容：`/notify`（emby→playback，alerts→notify?tab=alerts，其余→notify）、`/account-security`、`/tg-notify`、`/emby-notify`、`/notify/users`、`/account-alerts` 均重定向到新路径。
 - 组件拆分：`pages/settings/SettingsShell.tsx`、`GeneralSettingsTab.tsx`、`NetworkCenterTab.tsx`、`PlaybackSettingsTab.tsx`、`StrmRouteStrategyCard.tsx`、`MonitorSettingsPage.tsx`、`NotifySettingsTab.tsx`、`SecurityMaintenanceTab.tsx`；原 `BasicSettingsTab.tsx`、`notification-center.tsx` 旧实现已移除/改跳转。
 - 清理策略与 Cookie 巡检改为在「安全与维护」编辑，清理页与网盘账号页只读摘要+链接；日志侧「生活事件」改名「生活事件日志」，设置侧改名「生活事件监控」。

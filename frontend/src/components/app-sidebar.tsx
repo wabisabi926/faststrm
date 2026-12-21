@@ -9,6 +9,11 @@ import {
   Stethoscope,
   Gauge,
   Github,
+  BellRing,
+  Network,
+  PlayCircle,
+  ShieldCheck,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import {
@@ -52,22 +57,27 @@ const navGroups: Array<{ label?: string; items: NavItem[] }> = [
     items: [
       { title: "系统状态", url: "/runtime", icon: Gauge },
       { title: "任务记录", url: "/history", icon: History },
-      { title: "生活事件日志", url: "/life-events", icon: Activity },
+      { title: "生活事件", url: "/life-events", icon: Activity },
       { title: "播放诊断", url: "/diagnose", icon: Stethoscope },
     ],
   },
   {
     label: "设置",
     items: [
-      { title: "设置", url: "/settings", icon: Settings },
+      { title: "基础", url: "/settings", icon: SlidersHorizontal },
+      { title: "网络中心", url: "/settings/network", icon: Network },
+      { title: "播放与 Emby", url: "/settings/playback", icon: PlayCircle },
+      { title: "生活事件监控", url: "/settings/monitor", icon: Activity },
+      { title: "通知", url: "/settings/notify", icon: BellRing },
+      { title: "安全与维护", url: "/settings/security", icon: ShieldCheck },
     ],
   },
 ];
 
 function isNavActive(url: string, pathname: string): boolean {
   if (url === "/") return pathname === "/";
-  // 设置是单入口，所有 /settings/* 分组都归它点亮
-  if (url === "/settings") return pathname === "/settings" || pathname.startsWith("/settings/");
+  // 基础（/settings）不能把 /settings/network 等子页也点亮
+  if (url === "/settings") return pathname === "/settings";
   // 日志详情从任务记录打开，归属于任务记录
   if (url === "/history") return pathname === "/history" || pathname.startsWith("/log/");
   return pathname === url || pathname.startsWith(url + "/");
