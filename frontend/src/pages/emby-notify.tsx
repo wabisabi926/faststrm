@@ -16,6 +16,7 @@ import { ConnectionSection } from "./emby-notify/ConnectionSection";
 import { RefreshSettingsSection } from "./emby-notify/RefreshSettingsSection";
 import { WebhookSection } from "./emby-notify/WebhookSection";
 import { SyncDeleteSection } from "./emby-notify/SyncDeleteSection";
+import { NotifySettingsSection } from "./emby-notify/NotifySettingsSection";
 import StrmRouteStrategyFields, {
   DEFAULT_FORCE_PROXY_FORMATS,
   DEFAULT_FORCE_PROXY_UA_TOKENS,
@@ -219,6 +220,9 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
         onCopy={copyWebhookUrl}
         onSaveAuth={saveWebhookAuth}
       />
+
+      {/* 通知设置：与 Webhook 同区，同一条配置链路 */}
+      <NotifySettingsSection settings={settings} updateSetting={updateSetting} />
 
       {/* 高级选项：一层折叠，内部平铺 */}
       <details className="group rounded-md border p-4">

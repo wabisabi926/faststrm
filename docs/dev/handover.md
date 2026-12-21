@@ -196,3 +196,8 @@ git status --short && git log --oneline -5
 ## 15. 关联链接与 Emby 通知归属（提交待定）
 - 基础页反代 IPv6 开关的禁用提示加「去播放与 Emby 启用 →」链接（仅此一处上下文链接，其他页仍无跨页跳转）。
 - Emby 的 5 个事件通知开关从播放页移到通知中心（`EmbyNotifyTogglesTab.tsx`），只 patch 这 5 个字段，不覆盖连接/反代/Webhook；通知中心三个渠道共用底部一个保存按钮。
+
+## 16. 撤回通知开关拆分（最终）
+- 综合判断：Emby 的 Webhook 地址、鉴权密钥与 5 个事件通知开关属于同一条配置链路，拆到通知中心会把刚消掉的跨页跳转装回一半。
+- 因此 5 个通知开关回到「播放与 Emby」Webhook 区块；通知中心只保留 Telegram 与账号告警；删除 EmbyNotifyTogglesTab.tsx。
+- 基础页反代 IPv6 禁用提示的「去播放与 Emby 启用 →」链接保留（属于完成当前操作的动作链接，不是重复设置）。
