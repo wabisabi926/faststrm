@@ -55,3 +55,28 @@ func TestListenProxyAllowIPv6DualStack(t *testing.T) {
 		t.Fatalf("addr = %q, want [::]:port", addr)
 	}
 }
+
+func TestListenProxyRefusesSpecificIPv6WhenSwitchOff(t *testing.T) {
+	for _, host := range []string{"::1", "[::1]", "240e:1234::1"} {
+		ln, addr, err := listenProxy(host, 0, false)
+		if err == nil {
+			ln.Close()
+			t.Fatalf("listenProxy(%q, allowIPv6=false) should be refused, got %s", host, addr)
+		}
+		if !strings.Contains(err.Error(), "IPv6") {
+			t.Fatalf("listenProxy(%q) error = %v, want IPv6 refusal", host, err)
+		}
+	}
+}
+
+func TestListenProxySpecificIPv4UsesTCP4(t *testing.T) {
+	ln, _, err := listenProxy("127.0.0.1", 0, false)
+	if err != nil {
+		t.Fatalf("listenProxy specific IPv4: %v", err)
+	}
+	defer ln.Close()
+	tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok || tcpAddr.IP.To4() == nil {
+		t.Fatalf("expected IPv4 listener, got %s", ln.Addr())
+	}
+}

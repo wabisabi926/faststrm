@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { ShieldAlert } from "lucide-react";
+import { ChevronDown, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -89,12 +89,19 @@ export function CleanupPolicyCard({ data, setData, saving, onSave, compact = fal
         </p>
       </div>
 
-      {/* B. 自动 + 手动共用；外层“高级清理策略”已折叠，这里不再重复折叠 */}
-      <div className="rounded-md border p-3 sm:p-4 space-y-4">
+      {/* B. 自动 + 手动共用；保护阈值等低频参数再折叠一层 */}
+      <details className="group rounded-md border">
+        <summary className="flex cursor-pointer list-none items-center gap-2 p-3 sm:p-4">
+          <span className="text-sm font-medium">高级：保护阈值与清理动作</span>
+          <span className="hidden text-xs text-muted-foreground sm:inline">
+            删除上限 / 比例 / 二次确认 / 连带删除
+          </span>
+          <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="border-t p-3 sm:p-4 space-y-4">
         <div>
-          <h3 className="text-sm font-medium">保护阈值与清理动作（自动 + 手动共用）</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            这些参数同时作用于任务内自动清理和下方手动清理；保护阈值命中时只停删除、不停生成。
+          <p className="text-xs text-muted-foreground">
+            以下参数同时作用于任务内自动清理和手动清理；保护阈值命中时只停删除、不停生成。
           </p>
         </div>
 
@@ -227,7 +234,8 @@ export function CleanupPolicyCard({ data, setData, saving, onSave, compact = fal
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      </details>
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
         <p className={`text-xs ${dirty ? "text-amber-600" : "text-muted-foreground"}`}>

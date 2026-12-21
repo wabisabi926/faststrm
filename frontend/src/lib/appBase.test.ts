@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { getAppBasePath, getWebhookOrigin, stripAppBase, withAppBase } from "./appBase";
+import { getAppBasePath, getCurrentAccessOrigin, getWebhookOrigin, stripAppBase, withAppBase } from "./appBase";
 
 describe("appBase", () => {
   afterEach(() => {
@@ -42,5 +42,28 @@ describe("appBase", () => {
     expect(getWebhookOrigin()).toBe(`http://${window.location.hostname}:8090`);
     document.head.innerHTML = '<base href="/">';
     expect(getWebhookOrigin("")).toBe(window.location.origin);
+  });
+
+  it("getWebhookOrigin 未配置 publicBaseUrl 时优先复用可用的 strmPrefix", () => {
+    document.head.innerHTML = '<base href="/app/faststrm/">';
+    expect(getWebhookOrigin("", "http://192.168.1.10:8090/")).toBe("http://192.168.1.10:8090");
+    // 回环 / 0.0.0.0 前缀不可用，继续回退
+    expect(getWebhookOrigin("", "http://0.0.0.0:8090")).toBe(
+      `http://${window.location.hostname}:8090`
+    );
+    expect(getWebhookOrigin("", "http://127.0.0.1:8090")).toBe(
+      `http://${window.location.hostname}:8090`
+    );
+    // publicBaseUrl 显式配置时优先级最高
+    expect(getWebhookOrigin("https://media.example.com", "http://192.168.1.10:8090")).toBe(
+      "https://media.example.com"
+    );
+  });
+
+  it("getCurrentAccessOrigin 在根路径下返回当前 origin，网关下回退 8090 端口", () => {
+    document.head.innerHTML = '<base href="/">';
+    expect(getCurrentAccessOrigin()).toBe(window.location.origin);
+    document.head.innerHTML = '<base href="/app/faststrm/">';
+    expect(getCurrentAccessOrigin()).toBe(`http://${window.location.hostname}:8090`);
   });
 });

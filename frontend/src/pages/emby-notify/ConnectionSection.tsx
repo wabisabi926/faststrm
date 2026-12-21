@@ -16,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { RefreshCw, Server } from "lucide-react";
+import { ChevronDown, RefreshCw, Server } from "lucide-react";
 import axiosInstance from "@/lib/axios";
 import type { EmbySettings } from "./types";
 
@@ -174,7 +174,15 @@ export function ConnectionSection({
                 </div>
               </div>
 
-              <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2">
+              <details className="group rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2">
+                <summary className="flex cursor-pointer list-none items-center gap-2">
+                  <span className="text-sm font-medium">高级：IPv6 监听（高风险，默认关闭）</span>
+                  <span className="hidden text-xs text-muted-foreground sm:inline">
+                    {settings.proxyAllowIPv6 ? "已开启 IPv6（双栈）" : "当前仅 IPv4"}
+                  </span>
+                  <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="space-y-2 pt-2">
                 <label
                   htmlFor="embyProxyAllowIPv6"
                   className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none"
@@ -208,7 +216,8 @@ export function ConnectionSection({
                     已允许 IPv6：请确保 Emby / FastStrm 使用强密码；保存后 {proxyPort} 将立即热重启生效。
                   </div>
                 )}
-              </div>
+                </div>
+              </details>
 
               <label htmlFor="externalPlayerToggle" className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none">
                 <span className="flex items-center justify-center shrink-0 pt-1">
@@ -261,6 +270,12 @@ export function ConnectionSection({
                   </Button>
                 </div>
                 {proxyStatus?.running && (
+                  <details className="group">
+                    <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground">
+                      <span>查看反代详情（连接地址 / 分片 / 强制代理格式）</span>
+                      <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="space-y-1 pt-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                     <span>
                       客户端连接{" "}
@@ -272,8 +287,6 @@ export function ConnectionSection({
                       <span>· Range 分片 {proxyStatus.rangeProxy}</span>
                     )}
                   </div>
-                )}
-                {proxyStatus?.running && (
                   <div className="text-muted-foreground">
                     {proxyStatus.disableSeekFormatProxy
                       ? "按格式代理已关闭，原盘按普通格式处理"
@@ -284,6 +297,8 @@ export function ConnectionSection({
                       ? ` · STRM 端点强制代理客户端：${proxyStatus.forceProxyUaTokens.join(", ")}`
                       : ""}
                   </div>
+                    </div>
+                  </details>
                 )}
               </div>
               {!proxyStatus?.running && (

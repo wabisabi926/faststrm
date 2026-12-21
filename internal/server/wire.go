@@ -124,9 +124,11 @@ func initPhase6Deps(
 		// 避免写入 http://127.0.0.1:8090 这类只有本机能播的地址。
 		// 与任务侧共用同一套解析逻辑，保证两边生成的前缀一致。
 		if strm.IsUnusablePrefix(life.StrmPrefix) {
-			prefix, source := strm.ResolveStrmPrefixWithIPv6([]string{life.StrmPrefix}, strm.PortFromBaseURL(execDeps.BaseURL), s.Network.AllowWebIPv6)
-			if source == "auto_lan_ip" || source == "auto_ipv6" {
-				logger.S().Warnf("[LifeMonitor] STRM 前缀未配置，已自动使用内网地址 %s", prefix)
+			prefix, source := strm.ResolveStrmPrefix([]string{life.StrmPrefix}, strm.PortFromBaseURL(execDeps.BaseURL))
+			if source == "auto_lan_ip" {
+				logger.S().Warnf("[LifeMonitor] STRM 前缀未配置，已自动使用内网地址 %s（建议在设置中填写固定地址或域名）", prefix)
+			} else if source == "unresolved" {
+				logger.S().Warnf("[LifeMonitor] STRM 前缀未配置且无法自动探测内网地址，请到 设置 → 常规 填写 STRM 前缀（建议使用 DDNS 域名）")
 			}
 			life.StrmPrefix = prefix
 		}

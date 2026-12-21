@@ -1,9 +1,9 @@
 # FastStrm dev 分支交接文档
 
 > 交接日期：2026-12-21  
-> 当前分支：`dev`（`origin/dev`，最新提交 `8fcde60`）  
+> 当前分支：`dev`（`origin/dev`，最新提交 `bd39b54`，另含本轮未提交的 IPv6 策略与设置精简改动）  
 > 当前 `main`：`b2d0682`（v1.5.15，保持不动）  
-> 状态：**dev 测试包已在飞牛实机验证通过；未合并 main，未发版，未提交应用中心**
+> 状态：**dev 测试包已在飞牛实机验证通过；v1.6.0 为首次提交飞牛应用中心的目标版本；本轮在 dev 上追加 IPv6 策略收紧与设置精简（见第 9 节），未合并 main、未发版**
 
 ---
 
@@ -152,3 +152,10 @@ git status --short && git log --oneline -5
 - `docs/dev/unified-gateway.md`：统一网关设计与 Phase 0–2 变更
 - `scripts/verify-fnos-gateway.sh`：实机验证脚本（只读检查）
 - `.github/workflows/dev-verify.yml` / `dev-fnos-build.yml`：CI 定义
+
+## 9. 首次递交前的追加改动（v1.6.0，未提交）
+
+- IPv6 策略：不再自动探测公网 IPv6 写入 STRM 前缀（`ResolveStrmPrefix` 仅支持显式配置或 LAN IPv4 兜底）；`strmPrefix`/`publicBaseUrl` 保存时对 IPv6 字面量、格式错误、回环地址返回非阻断 `warnings`；`DetectLANIP` 优先默认路由出口并跳过虚拟网卡。
+- 反代监听收紧：`listenProxy` 对具体 IPv6 地址在 `proxyAllowIPv6=false` 时直接拒绝；具体 IPv4/主机名强制 `tcp4`。
+- 设置精简：常规页「网络访问（IPv4 / IPv6）」移到页底并折叠（标题、默认关闭说明、风险提示与二次确认保留）；「高级：文件类型与 User-Agent」折叠；路由策略内「高级：并发与分片参数」二级折叠；STRM 前缀新增「填入当前访问地址」与本地提示；`publicBaseUrl` 改名「外部访问地址（可选，默认使用 STRM 前缀）」，留空回退到可用的 `strmPrefix`；生活事件高级选项、Emby 反代 IPv6 与诊断详情、Telegram 轮询/Webhook 状态、清理保护阈值默认折叠。
+- 文档：修正 unified-gateway/gateway-fnos-verify，新增 `.changes/v1.6.0.md` 与 Wiki 版本更新日志条目。

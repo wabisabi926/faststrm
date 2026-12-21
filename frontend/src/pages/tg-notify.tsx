@@ -620,72 +620,75 @@ export default function TelegramNotifyPage({ embedded = false }: { embedded?: bo
         )}
       </section>
 
-      {/* 轮询控制 */}
-      <section className="border rounded-md p-4 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <RefreshCw className="h-5 w-5 shrink-0" />
-            <h2 className="text-base font-medium">轮询控制</h2>
-            {pollingStatus && (
-              <Badge variant={pollingStatus.polling ? "default" : "outline"} className="ml-1">
-                {pollingStatus.polling
-                  ? "轮询中"
-                  : pollingStatus.message?.includes("Webhook")
-                    ? "Webhook"
-                    : "未运行"}
-              </Badge>
+      {/* 轮询控制与 Webhook 状态（低频，默认折叠） */}
+      <details className="group rounded-md border">
+        <summary className="flex cursor-pointer list-none items-center gap-2 p-4">
+          <RefreshCw className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="text-base font-medium">轮询控制与 Webhook 状态</span>
+          {pollingStatus && (
+            <Badge variant={pollingStatus.polling ? "default" : "outline"}>
+              {pollingStatus.polling
+                ? "轮询中"
+                : pollingStatus.message?.includes("Webhook")
+                  ? "Webhook"
+                  : "未运行"}
+            </Badge>
+          )}
+          <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="space-y-4 border-t p-4">
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <h2 className="text-sm font-medium">手动控制</h2>
+              <div className="flex flex-wrap gap-1.5 shrink-0">
+                <Button
+                  onClick={startPolling}
+                  disabled={loading || pollingStatus?.polling === true}
+                  size="sm"
+                  variant="outline"
+                >
+                  <Play className="h-3.5 w-3.5 mr-1" />
+                  启动
+                </Button>
+                <Button
+                  onClick={stopPolling}
+                  disabled={loading || pollingStatus?.polling === false}
+                  size="sm"
+                  variant="outline"
+                >
+                  <Square className="h-3.5 w-3.5 mr-1" />
+                  停止
+                </Button>
+                <Button onClick={checkPollingStatus} disabled={loading} size="sm" variant="outline">
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </div>
+            {pollingStatus?.message && (
+              <p className="text-xs text-muted-foreground">{pollingStatus.message}</p>
             )}
           </div>
-          <div className="flex flex-wrap gap-1.5 shrink-0">
-            <Button
-              onClick={startPolling}
-              disabled={loading || pollingStatus?.polling === true}
-              size="sm"
-              variant="outline"
-            >
-              <Play className="h-3.5 w-3.5 mr-1" />
-              启动
-            </Button>
-            <Button
-              onClick={stopPolling}
-              disabled={loading || pollingStatus?.polling === false}
-              size="sm"
-              variant="outline"
-            >
-              <Square className="h-3.5 w-3.5 mr-1" />
-              停止
-            </Button>
-            <Button onClick={checkPollingStatus} disabled={loading} size="sm" variant="outline">
-              <RefreshCw className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </div>
-        {pollingStatus?.message && (
-          <p className="text-xs text-muted-foreground">{pollingStatus.message}</p>
-        )}
-      </section>
 
-      {/* Webhook 信息 */}
-      {webhookInfo?.url && (
-        <section className="border rounded-md p-4">
-          <h3 className="text-sm font-medium mb-2">Webhook 状态</h3>
-          <div className="space-y-1 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">URL</span>
-              <span className="font-mono text-xs">{webhookInfo.url}</span>
+          {webhookInfo?.url && (
+            <div className="space-y-1 border-t pt-3 text-sm">
+              <h3 className="text-sm font-medium mb-2">Webhook 状态</h3>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">URL</span>
+                <span className="font-mono text-xs">{webhookInfo.url}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">待处理</span>
+                <Badge variant={webhookInfo.pending_update_count > 0 ? "destructive" : "outline"} className="text-xs">
+                  {webhookInfo.pending_update_count}
+                </Badge>
+              </div>
+              {webhookInfo.last_error_message && (
+                <p className="text-xs text-red-500">错误：{webhookInfo.last_error_message}</p>
+              )}
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">待处理</span>
-              <Badge variant={webhookInfo.pending_update_count > 0 ? "destructive" : "outline"} className="text-xs">
-                {webhookInfo.pending_update_count}
-              </Badge>
-            </div>
-            {webhookInfo.last_error_message && (
-              <p className="text-xs text-red-500">错误：{webhookInfo.last_error_message}</p>
-            )}
-          </div>
-        </section>
-      )}
+          )}
+        </div>
+      </details>
     </div>
   );
 }

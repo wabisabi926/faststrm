@@ -38,7 +38,7 @@ sudo ./scripts/verify-fnos-gateway.sh <NAS_IP>
 脚本会检查：
 
 - `app.sock` 是否存在且权限为 `666`（官方 HelloFnos 示例；非 666 飞牛网关可能连不上）
-- 8090 / <proxyPort>（用户配置，如 8087） 是否只监听 IPv4，没有 `[::]` / `:::`
+- 8090 / <proxyPort> 是否只监听 IPv4，没有 `[::]` / `:::`
 - 8090 `/` 与 `/api/health` 正常
 - Unix Socket 下 `/app/faststrm/api/health` 为 200
 - Unix Socket 下不带前缀的 `/api/health` 为 404
@@ -55,14 +55,14 @@ sudo ./scripts/verify-fnos-gateway.sh 192.168.1.10 /实际/TRIM_APPDEST/app.sock
 ### 4.1 监听与 Socket
 
 ```bash
-sudo ss -tlnp | grep -E ':(8090|<proxyPort>（用户配置，如 8087）)\b'
+sudo ss -tlnp | grep -E ':(8090|<proxyPort>)\b'
 sudo ls -l /var/apps/faststrm/target/app.sock
 ```
 
 期望：
 
-- 8090 为 `0.0.0.0:8090`（若启用 Emby 反代，<proxyPort>（用户配置，如 8087） 为 `0.0.0.0:<proxyPort>（用户配置，如 8087）`）
-- 不能出现 `[::]:8090`、`[::]:<proxyPort>（用户配置，如 8087）`
+- 8090 为 `0.0.0.0:8090`（若启用 Emby 反代，<proxyPort> 为 `0.0.0.0:<proxyPort>`）
+- 不能出现 `[::]:8090`、`[::]:<proxyPort>`
 - socket 权限 `srw-rw-rw-`（666）
 
 ### 4.2 网关 UI 入口
@@ -126,29 +126,29 @@ curl -i -H 'X-Trim-Userid: 1000' -H 'X-Trim-Username: admin' -H 'X-Trim-Isadmin:
    curl -sS -r 0-1048575 -o /dev/null -w '%{http_code} %{size_download}\n' '<播放URL>'
    ```
 
-### 4.6 <proxyPort>（用户配置，如 8087）（可选 Emby 反代）
+### 4.6 <proxyPort>（可选 Emby 反代）
 
-1. 设置中启用 Emby 反代端口 `<proxyPort>（用户配置，如 8087）` 后：
+1. 设置中启用 Emby 反代端口 `<proxyPort>` 后：
    ```bash
-   sudo ss -tlnp | grep <proxyPort>（用户配置，如 8087）
+   sudo ss -tlnp | grep <proxyPort>
    ```
-   期望只有 `0.0.0.0:<proxyPort>（用户配置，如 8087）`，没有 `[::]:<proxyPort>（用户配置，如 8087）`。
-2. Emby 客户端连接 `http://<NAS_IP>:<proxyPort>（用户配置，如 8087）`（不要连 8096），播放 ISO/STRM，确认 WebSocket/进度/原盘 DirectPlay 正常。
+   期望只有 `0.0.0.0:<proxyPort>`，没有 `[::]:<proxyPort>`。
+2. Emby 客户端连接 `http://<NAS_IP>:<proxyPort>`（不要连 8096），播放 ISO/STRM，确认 WebSocket/进度/原盘 DirectPlay 正常。
 3. 在设置页勾选「允许 Emby 反代监听 IPv6（高风险）」→ 二次确认 → 保存：
    ```bash
-   ss -6lntp | grep -E ':(8090|<proxyPort>（用户配置，如 8087）)'
+   ss -6lntp | grep -E ':(8090|<proxyPort>)'
    ```
-   预期只出现 `*:<proxyPort>（用户配置，如 8087）`，不出现 8090；`ss -4lntp` 仍同时有 `0.0.0.0:8090` 与 `0.0.0.0:<proxyPort>（用户配置，如 8087）`。
-4. 用只有公网 IPv6 的客户端连接 `http://[<NAS 公网 IPv6>]:<proxyPort>（用户配置，如 8087）`，确认播放恢复。
+   预期只出现 `*:<proxyPort>`，不出现 8090；`ss -4lntp` 仍同时有 `0.0.0.0:8090` 与 `0.0.0.0:<proxyPort>`。
+4. 用只有公网 IPv6 的客户端连接 `http://[<NAS 公网 IPv6>]:<proxyPort>`，确认播放恢复。
 5. 关闭「允许 Emby 反代监听 IPv6」并保存：
-   - <proxyPort>（用户配置，如 8087） 恢复 `0.0.0.0:<proxyPort>（用户配置，如 8087）`，`ss -6lntp` 再次无输出；
+   - <proxyPort> 恢复 `0.0.0.0:<proxyPort>`，`ss -6lntp` 再次无输出；
    - 8090 始终无 IPv6 监听。
-6. 关闭反代端口后，<proxyPort>（用户配置，如 8087） 不再监听，8090 不受影响。
+6. 关闭反代端口后，<proxyPort> 不再监听，8090 不受影响。
 
 ### 4.7 生命周期
 
 - 应用中心重启 FastStrm：`app.sock` 重建，无残留报错
-- 停止应用：`app.sock` 被删除，8090/<proxyPort>（用户配置，如 8087） 释放
+- 停止应用：`app.sock` 被删除，8090/<proxyPort> 释放
 - 卸载 dev 包后重装 v1.5.15：恢复正式版行为，8090 桌面入口正常
 
 ## 5. 验收记录表
@@ -156,7 +156,7 @@ curl -i -H 'X-Trim-Userid: 1000' -H 'X-Trim-Username: admin' -H 'X-Trim-Isadmin:
 | 项目 | 结果 | 备注 |
 |---|---|---|
 | 8090 仅 IPv4，无 `[::]` | ⬜ | |
-| <proxyPort>（用户配置，如 8087） 启用后仅 IPv4，无 `[::]` | ⬜ | |
+| <proxyPort> 启用后仅 IPv4，无 `[::]` | ⬜ | |
 | `app.sock` 存在且 666 | ⬜ | |
 | 默认 8090 无 IPv6；开启 8090 开关并重启后双栈 | ⬜ | |
 | 纯 IPv6 客户端访问 8090 / 反代端口 | ⬜ | |
@@ -167,8 +167,8 @@ curl -i -H 'X-Trim-Userid: 1000' -H 'X-Trim-Username: admin' -H 'X-Trim-Isadmin:
 | 8090 UI 无回归 | ⬜ | |
 | 8090 `/api/strm` 302/代理流正常 | ⬜ | |
 | Emby/Kodi/Infuse 播放正常 | ⬜ | |
-| <proxyPort>（用户配置，如 8087） Emby 反代播放正常 | ⬜ | |
-| <proxyPort>（用户配置，如 8087） IPv6 开关默认关闭、开启/关闭可热切换 | ⬜ | |
+| <proxyPort> Emby 反代播放正常 | ⬜ | |
+| <proxyPort> IPv6 开关默认关闭、开启/关闭可热切换 | ⬜ | |
 | 开启 IPv6 后远程 IPv6 客户端可播放 | ⬜ | |
 | TCP 伪造 `X-Trim-*` 无效 | ⬜ | |
 | 重启/停止 socket 清理正常 | ⬜ | |

@@ -20,14 +20,18 @@ import { SyncDeleteSection } from "./emby-notify/SyncDeleteSection";
 export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolean }) {
   const [webhookCopied, setWebhookCopied] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  // 对外回调基址（通用设置 /api/settings 的 publicBaseUrl，可选）
+  // 对外回调基址（通用设置 /api/settings 的 publicBaseUrl，可选）；留空时回退到可用的 strmPrefix
   const [publicBaseUrl, setPublicBaseUrl] = useState("");
+  const [strmPrefix, setStrmPrefix] = useState("");
   useEffect(() => {
     let cancelled = false;
     axiosInstance
       .get("/api/settings")
       .then((resp) => {
-        if (!cancelled) setPublicBaseUrl(String(resp.data?.publicBaseUrl || ""));
+        if (!cancelled) {
+          setPublicBaseUrl(String(resp.data?.publicBaseUrl || ""));
+          setStrmPrefix(String(resp.data?.strmPrefix || ""));
+        }
       })
       .catch(() => {
         // 读取失败时回退到按当前访问地址推断
@@ -74,9 +78,9 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
     openCloudPickerForMapping,
   } = useEmbySettings();
 
-  // 回调基址：优先使用通用设置里的 publicBaseUrl；留空时按当前访问地址推断。
+  // 回调基址：优先使用通用设置里的 publicBaseUrl；留空时复用可用的 STRM 前缀，再按当前访问地址推断。
   const webhookAuth = (settings.webhookAuth || "").trim();
-  const webhookUrl = `${getWebhookOrigin(publicBaseUrl)}/api/emby/webhook${
+  const webhookUrl = `${getWebhookOrigin(publicBaseUrl, strmPrefix)}/api/emby/webhook${
     webhookAuth ? `?auth=${encodeURIComponent(webhookAuth)}` : ""
   }`;
 

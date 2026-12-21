@@ -185,6 +185,16 @@ export function MonitorSettingsTab(props: MonitorSettingsTabProps) {
             </div>
           </div>
 
+          {/* 高级选项（低频参数，默认折叠） */}
+          <details className="group space-y-3 border-t pt-4">
+            <summary className="flex cursor-pointer list-none items-center gap-2">
+              <span className="text-sm font-medium">高级选项</span>
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                轮询间隔 / 事件类型 / 移动处理 / 最小文件大小 / 通知
+              </span>
+              <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="space-y-4 pt-2">
           {/* Poll Interval */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="space-y-3">
@@ -394,6 +404,9 @@ export function MonitorSettingsTab(props: MonitorSettingsTabProps) {
               <strong>recreate</strong>：删除旧 STRM 后用新 pickcode 重新生成，更可靠但需调用 115 API。
             </p>
           </div>
+
+            </div>
+          </details>
 
           {/* Path Mappings（严格对齐用户"移动端 4 行规格"文字图，1:1）
              ============================================================

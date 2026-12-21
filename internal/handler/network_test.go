@@ -225,3 +225,38 @@ func TestSettingsPublicBaseURLValidation(t *testing.T) {
 		t.Fatalf("publicBaseUrl should be cleared, got %q", st.PublicBaseURL)
 	}
 }
+
+func TestSettingsSaveReturnsIPv6Warnings(t *testing.T) {
+	settingsStore := newSettingsStoreForTest(t)
+	deps := EmbyDeps{SettingsStore: settingsStore}
+
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/settings", bytes.NewReader([]byte(body)))
+		req.Header.Set("Content-Type", "application/json")
+		HandleSettingsPOST(deps)(rec, req)
+		return rec
+	}
+
+	// IPv6 字面量：允许保存，但返回非阻断 warnings
+	rec := post(`{"strmPrefix":"http://[240e:1234::1]:8090","publicBaseUrl":"http://[240e:1234::1]:8090"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("IPv6 literal should still save, status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `"warnings"`) || !strings.Contains(body, "DDNS") {
+		t.Fatalf("expected IPv6 DDNS warning in response, got %s", body)
+	}
+	if st, _ := settingsStore.ReadSettings(); st.StrmPrefix != "http://[240e:1234::1]:8090" {
+		t.Fatalf("strmPrefix=%q, want saved literal", st.StrmPrefix)
+	}
+
+	// 正常地址：无 warnings
+	rec = post(`{"strmPrefix":"http://192.168.1.10:8090","publicBaseUrl":"https://media.example.com"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid values failed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "DDNS") || strings.Contains(rec.Body.String(), "无法播放") {
+		t.Fatalf("valid values should not warn, got %s", rec.Body.String())
+	}
+}

@@ -83,7 +83,19 @@ func listenProxy(host string, port int, allowIPv6 bool) (net.Listener, string, e
 		return ln, ln.Addr().String(), nil
 	}
 	addr := net.JoinHostPort(h, portStr)
-	ln, err := net.Listen("tcp", addr)
+	// 具体 IPv6 地址必须显式允许 IPv6，避免通过 SERVER_HOST 等环境变量绕过开关；
+	// 具体 IPv4 / 主机名默认也强制 tcp4，保证默认不监听 IPv6。
+	if ip := net.ParseIP(strings.Trim(h, "[]")); ip != nil && ip.To4() == nil {
+		if !allowIPv6 {
+			return nil, "", fmt.Errorf("IPv6 监听未开启，拒绝绑定 %s", h)
+		}
+		ln, err := net.Listen("tcp6", addr)
+		if err != nil {
+			return nil, "", err
+		}
+		return ln, ln.Addr().String(), nil
+	}
+	ln, err := net.Listen("tcp4", addr)
 	if err != nil {
 		return nil, "", err
 	}

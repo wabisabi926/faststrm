@@ -344,6 +344,15 @@ export default function SettingsPage({ section }: { section?: "general" | "monit
       } else {
         toast.success(savedMsg || "保存成功");
       }
+      // 非阻断提示（如 STRM 前缀/外部访问地址使用 IPv6 字面量）逐条提醒
+      const warnings: unknown = saveResp.data?.warnings;
+      if (Array.isArray(warnings)) {
+        for (const warning of warnings) {
+          if (typeof warning === "string" && warning.trim()) {
+            toast.warning(warning, { duration: 8000 });
+          }
+        }
+      }
       return true;
     } catch (error: unknown) {
       const apiError = error as { response?: { data?: { message?: string; error?: string } } };

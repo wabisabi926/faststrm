@@ -157,7 +157,10 @@ Emby / Kodi / Infuse / 局域网
   "gatewayPrefix": "/app/faststrm",
   "gatewaySocket": "app.sock",
   "url": "/app/faststrm",
-  "allUsers": true
+  "allUsers": false,
+  "control": {
+    "accessPerm": "readonly"
+  }
 }
 ```
 
@@ -167,10 +170,11 @@ Emby / Kodi / Infuse / 局域网
 - `gatewayPrefix` 使用 `/app/faststrm`，不带点号，版本之间保持稳定。
 - `gatewaySocket` 只填 `app.sock`，Socket 位于 `${TRIM_APPDEST}`（target 目录）下。
 - 网关只校验 NAS 登录态并转发 `X-Trim-Userid` / `X-Trim-Isadmin` / `X-Trim-Username`，**不负责业务权限**；应用仍需 JWT/用户/管理员校验。
-- 原有 `faststrm.Application`（`type: url`，`port: 8090`，`url: /`）继续保留，8097 不配置任何网关入口。
+- 原有 `faststrm.Application`（`type: url`，`port: 8090`，`url: /`）继续保留但设置 `noDisplay: true` 隐藏并改名「FastStrm（直连 8090）」，仅作直连回退；8097 不配置任何网关入口。
+- 网关入口 `allUsers: false` + `control.accessPerm: readonly`：普通 NAS 用户看不到图标，仅管理员可用。
 
 - `manifest` 的 `service_port=8090`、`checkport=true` 保持不变；
-- `desktop_applaunchname` 暂时保持 `faststrm.Application`，等全量验证通过后再切到网关入口；
+- `desktop_applaunchname=faststrm.Gateway`：桌面默认入口已切到统一网关；
 - `platform` / `share_dirs` / `privilege` 不变。
 
 ## 5. 测试矩阵

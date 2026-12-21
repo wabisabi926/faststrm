@@ -1884,7 +1884,7 @@ func buildStrmForMissing(m MappingScanResult, miss MissingStrm, settings *model.
 	//    （空 / 回环 / 0.0.0.0 → 本机内网 IP；仍不可用则报错，不再写 127.0.0.1 死链）
 	prefix := settings.StrmPrefix
 	if settings.Strm.StrmUrlTemplate == "" {
-		resolved, _ := strm.ResolveStrmPrefixWithIPv6([]string{settings.StrmPrefix}, 0, settings.Network.AllowWebIPv6)
+		resolved, _ := strm.ResolveStrmPrefix([]string{settings.StrmPrefix}, 0)
 		if resolved == "" {
 			return strmPath, "", fmt.Errorf("%w：未配置 STRM 前缀且无法探测内网地址，请在设置中填写可访问地址",
 				strm.ErrUnusablePrefix)

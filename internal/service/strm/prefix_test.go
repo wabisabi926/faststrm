@@ -1,9 +1,6 @@
 package strm
 
-import (
-	"net"
-	"testing"
-)
+import "testing"
 
 func TestIsUnusablePrefix(t *testing.T) {
 	unusable := []string{
@@ -55,27 +52,8 @@ func TestResolveStrmPrefix_PrefersFirstUsable(t *testing.T) {
 	}
 }
 
-func TestResolveStrmPrefix_FallsBackToLANIP(t *testing.T) {
-	got, source := ResolveStrmPrefix([]string{"http://0.0.0.0:8090"}, 9000)
-	switch source {
-	case "auto_lan_ip":
-		if got == "" {
-			t.Fatal("auto_lan_ip source must yield non-empty prefix")
-		}
-		if IsUnusablePrefix(got) {
-			t.Fatalf("auto LAN prefix must be usable, got %q", got)
-		}
-	case "unresolved":
-		if got != "" {
-			t.Fatalf("unresolved must return empty prefix, got %q", got)
-		}
-	default:
-		t.Fatalf("unexpected source %q", source)
-	}
-}
-
-func TestResolveStrmPrefixWithIPv6_ConfiguredIPv6Kept(t *testing.T) {
-	got, source := ResolveStrmPrefixWithIPv6([]string{"http://[240e:1234::1]:8090/"}, 8090, true)
+func TestResolveStrmPrefix_ConfiguredIPv6Kept(t *testing.T) {
+	got, source := ResolveStrmPrefix([]string{"http://[240e:1234::1]:8090/"}, 8090)
 	if source != "configured" {
 		t.Fatalf("source = %q, want configured", source)
 	}
@@ -84,21 +62,69 @@ func TestResolveStrmPrefixWithIPv6_ConfiguredIPv6Kept(t *testing.T) {
 	}
 }
 
-func TestDetectGlobalIPv6Format(t *testing.T) {
-	ip := DetectGlobalIPv6()
+func TestResolveStrmPrefix_NeverAutoDetectsIPv6(t *testing.T) {
+	// 不再自动探测公网 IPv6：未配置可用前缀时只允许 LAN IPv4 兜底或 unresolved，
+	// 绝不能返回 auto_ipv6 或任何 IPv6 字面量前缀。
+	got, source := ResolveStrmPrefix([]string{"http://0.0.0.0:8090"}, 8090)
+	switch source {
+	case "auto_lan_ip":
+		if got == "" || IsUnusablePrefix(got) {
+			t.Fatalf("auto LAN prefix must be usable, got %q", got)
+		}
+	case "unresolved":
+		if got != "" {
+			t.Fatalf("unresolved must return empty prefix, got %q", got)
+		}
+	default:
+		t.Fatalf("unexpected source %q (auto IPv6 fallback must be removed)", source)
+	}
+	if IsIPv6LiteralURL(got) {
+		t.Fatalf("resolved prefix must not be an IPv6 literal: %q", got)
+	}
+}
+
+func TestIsIPv6LiteralURL(t *testing.T) {
+	cases := []struct {
+		in   string
+		want bool
+	}{
+		{"http://[240e:1234::1]:8090", true},
+		{"https://[2001:db8::10]:8443/path", true},
+		{"http://192.168.1.10:8090", false},
+		{"http://nas.local:8090", false},
+		{"https://media.example.com", false},
+		{"", false},
+		{"garbage", false},
+	}
+	for _, tc := range cases {
+		if got := IsIPv6LiteralURL(tc.in); got != tc.want {
+			t.Fatalf("IsIPv6LiteralURL(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestIsVirtualInterfaceName(t *testing.T) {
+	virtual := []string{"docker0", "veth1234", "br-abcdef", "virbr0", "vmnet8", "tailscale0", "wg0", "lo"}
+	for _, n := range virtual {
+		if !isVirtualInterfaceName(n) {
+			t.Fatalf("isVirtualInterfaceName(%q) = false, want true", n)
+		}
+	}
+	physical := []string{"eth0", "enp3s0", "wlan0", "bond0", "br0"}
+	for _, n := range physical {
+		if isVirtualInterfaceName(n) {
+			t.Fatalf("isVirtualInterfaceName(%q) = true, want false", n)
+		}
+	}
+}
+
+func TestDetectLANIP(t *testing.T) {
+	ip := DetectLANIP()
 	if ip == "" {
-		t.Skip("no global IPv6 address on this host")
+		t.Skip("no LAN IPv4 address on this host")
 	}
-	parsed := net.ParseIP(ip)
-	if parsed == nil || parsed.To4() != nil {
-		t.Fatalf("DetectGlobalIPv6 returned invalid IPv6: %q", ip)
-	}
-	prefix, source := ResolveStrmPrefixWithIPv6([]string{"http://0.0.0.0:8090"}, 8090, true)
-	if source != "configured" && source != "auto_lan_ip" && source != "auto_ipv6" {
-		t.Fatalf("unexpected source %q", source)
-	}
-	if prefix != "" && IsUnusablePrefix(prefix) {
-		t.Fatalf("resolved prefix unusable: %q", prefix)
+	if IsUnusablePrefix("http://" + ip + ":8090") {
+		t.Fatalf("DetectLANIP returned unusable IP %q", ip)
 	}
 }
 

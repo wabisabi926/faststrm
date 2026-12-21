@@ -811,6 +811,9 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 			body.PublicBaseURL = &raw
 		}
 
+		// 非阻断提示（如 STRM 前缀/回调地址使用 IPv6 字面量），随保存结果返回给前端展示
+		warnings := collectSettingsWarnings(body.StrmPrefix, body.PublicBaseURL)
+
 		var badRequestMsg string
 		savedSettings, err := deps.SettingsStore.Update(func(settings *model.Settings) error {
 			// ====== 通用字段（指针区分“未提供”和显式清空） ======
@@ -1050,6 +1053,7 @@ func HandleSettingsPOST(deps EmbyDeps) http.HandlerFunc { //nolint:cyclop // com
 			"success":         true,
 			"message":         msg,
 			"restartRequired": restartRequired,
+			"warnings":        warnings,
 			"saved":           saved,
 		})
 	}
