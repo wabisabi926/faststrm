@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronDown, Filter } from "lucide-react";
 import axiosInstance from "@/lib/axios";
+import { CleanupPolicyCard } from "@/pages/strm-cleanup/CleanupPolicyCard";
 import type { Settings as SettingsType } from "./types";
 
 /** 低频/进阶配置默认折叠，标题带一行状态摘要。 */
@@ -148,9 +149,13 @@ export default function GeneralSettingsTab() {
     if (!same(globalBlacklist, initialData.download?.strmGenerateBlacklist ?? [])) {
       downloadPatch.strmGenerateBlacklist = globalBlacklist;
     }
+    if (!same(data.download?.fullSyncCleanupOrphans, initialData.download?.fullSyncCleanupOrphans)) {
+      downloadPatch.fullSyncCleanupOrphans = data.download?.fullSyncCleanupOrphans;
+    }
     if (Object.keys(downloadPatch).length > 0) patch.download = downloadPatch;
 
     if (!same(data.rateLimit, initialData.rateLimit)) patch.rateLimit = data.rateLimit;
+    if (!same(data.cleanup, initialData.cleanup)) patch.cleanup = data.cleanup;
 
     return patch;
   };
@@ -244,38 +249,32 @@ export default function GeneralSettingsTab() {
           </div>
         </div>
 
-        <details className="group space-y-3 pt-2 border-t">
-          <summary className="flex cursor-pointer list-none items-center gap-2">
-            <span className="text-sm font-medium">高级：URL 编码</span>
-            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="flex items-start gap-2 pt-2">
-            <Checkbox
-              id="enable-path-encoding"
-              checked={pathEncodingEnabled}
-              onCheckedChange={(checked) =>
-                setData({ ...data, enablePathEncoding: checked === true })
-              }
-              className="mt-0.5"
-            />
-            <div className="space-y-1">
-              <label htmlFor="enable-path-encoding" className="text-sm cursor-pointer">
-                对 URL 中的账号、文件名等参数做编码（推荐开启）
-              </label>
-              <p className="text-xs text-muted-foreground">
-                关闭后参数原样写入 URL：文件名含 # / &amp; / ? / 空格 等字符时会破坏 URL 解析，仅在确有需要时关闭。
-              </p>
-            </div>
-          </div>
-        </details>
       </section>
 
       {/* 文件类型与 UA（低频，折叠） */}
       <CollapsibleSection
-        title="高级：文件类型与 User-Agent"
-        description="User-Agent 与扩展名保持默认即可；仅在需要特殊格式或自定义 UA 时修改。"
-        summary={`视频 ${strmExtensionsInput.trim() ? strmExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 17} 项 · 元数据 ${downloadExtensionsInput.trim() ? downloadExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 6} 项`}
+        title="高级：文件类型与 URL 编码"
+        description="保持默认即可；仅在需要特殊格式、自定义 UA 或排查 URL 解析问题时修改。"
+        summary={`视频 ${strmExtensionsInput.trim() ? strmExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 17} 项 · 元数据 ${downloadExtensionsInput.trim() ? downloadExtensionsInput.split(/[,，;；]/).filter((x) => x.trim()).length : 6} 项 · URL 编码${pathEncodingEnabled ? "开" : "关"}`}
       >
+        <div className="flex items-start gap-2 border-b pb-4">
+          <Checkbox
+            id="enable-path-encoding"
+            checked={pathEncodingEnabled}
+            onCheckedChange={(checked) =>
+              setData({ ...data, enablePathEncoding: checked === true })
+            }
+            className="mt-0.5"
+          />
+          <div className="space-y-1">
+            <label htmlFor="enable-path-encoding" className="text-sm cursor-pointer">
+              对 URL 中的账号、文件名等参数做编码（推荐开启）
+            </label>
+            <p className="text-xs text-muted-foreground">
+              关闭后参数原样写入 URL：文件名含 # / &amp; / ? / 空格 等字符时会破坏 URL 解析，仅在确有需要时关闭。
+            </p>
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
@@ -443,6 +442,29 @@ export default function GeneralSettingsTab() {
           </div>
         </div>
       </CollapsibleSection>
+
+      {/* 媒体库维护：STRM 清理策略（属于全量对账，不属于生活事件） */}
+      <section className="border rounded-md p-3 sm:p-5 space-y-4">
+        <div>
+          <h2 className="text-base font-medium">媒体库维护：STRM 清理策略</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            全量同步任务与手动扫描共用此策略；扫描与清理操作在{" "}
+            <Link to="/cleanup" className="text-primary hover:underline">STRM 清理</Link>{" "}
+            页执行。
+          </p>
+        </div>
+        <CleanupPolicyCard
+          compact
+          hideSave
+          data={data}
+          setData={setData}
+          saving={saving}
+          onSave={async () => {
+            await onSave();
+            return true;
+          }}
+        />
+      </section>
 
       <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background/95 py-3 backdrop-blur-sm">
         <Button disabled={saving} onClick={onSave} className="flex-1 sm:flex-initial">

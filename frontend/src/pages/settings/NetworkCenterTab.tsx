@@ -47,6 +47,7 @@ export default function NetworkCenterTab() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmWebIPv6Open, setConfirmWebIPv6Open] = useState(false);
+  const [confirmProxyIPv6Open, setConfirmProxyIPv6Open] = useState(false);
   const [networkStatus, setNetworkStatus] = useState<NetworkStatus | null>(null);
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
@@ -86,6 +87,7 @@ export default function NetworkCenterTab() {
 
   const allowWebIPv6 = data.network?.allowWebIPv6 ?? false;
   const embyProxyPort = data.emby?.proxyPort ?? 0;
+  const proxyAllowIPv6 = data.emby?.proxyAllowIPv6 ?? false;
   const strmPrefixWarning = getStrmPrefixWarning(data.strmPrefix || "");
   const publicBaseUrlWarning = getPublicBaseUrlWarning(data.publicBaseUrl || "");
   const underGateway = Boolean(getAppBasePath());
@@ -121,6 +123,20 @@ export default function NetworkCenterTab() {
           if (typeof warning === "string" && warning.trim()) {
             toast.warning(warning, { duration: 8000 });
           }
+        }
+      }
+      // Emby 反代 IPv6 属于 /api/emby/settings，保存后热重启；失败时回滚开关
+      if (proxyAllowIPv6 !== (initialData.emby?.proxyAllowIPv6 ?? false)) {
+        try {
+          const embyResp = await axiosInstance.post("/api/emby/settings", { proxyAllowIPv6 });
+          if (embyResp.data?.success === false) throw new Error("保存失败");
+        } catch (proxyErr) {
+          console.error("反代 IPv6 切换失败:", proxyErr);
+          toast.error("Emby 反代 IPv6 切换失败，已恢复原设置");
+          setData((prev) => ({
+            ...prev,
+            emby: { ...prev.emby, proxyAllowIPv6: initialData.emby?.proxyAllowIPv6 ?? false },
+          }));
         }
       }
       await loadSettings();
@@ -228,8 +244,15 @@ export default function NetworkCenterTab() {
           </p>
         </div>
 
-        <div className="space-y-2 border-t pt-4">
-          <Label htmlFor="publicBaseUrl">外部访问地址（可选，默认使用 STRM 前缀）</Label>
+      </section>
+
+      <CollapsibleSection
+        title="高级：回调地址"
+        description="仅在需要通过飞牛网关或域名生成 Emby 回调地址时填写；普通用户留空即可。"
+        summary={data.publicBaseUrl || "留空 · 自动使用 STRM 前缀"}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="publicBaseUrl">外部访问地址（可选）</Label>
           <Input
             id="publicBaseUrl"
             placeholder="http://192.168.1.10:8090"
@@ -237,20 +260,19 @@ export default function NetworkCenterTab() {
             onChange={(e) => setData({ ...data, publicBaseUrl: e.target.value })}
           />
           <p className="text-xs text-muted-foreground">
-            用于在页面生成 Emby 回调地址。留空时自动使用 STRM 前缀（或当前访问地址）；通过飞牛网关或域名访问时，
-            建议填写 Emby 服务器能访问到的地址（如 http://&lt;NAS局域网IP&gt;:8090 或 https://域名）。不影响 STRM 前缀。
+            用于生成 Emby 回调地址。留空时自动使用 STRM 前缀（或当前访问地址）；不影响 STRM 前缀。
           </p>
           {publicBaseUrlWarning && (
             <p className="text-xs text-amber-600 dark:text-amber-500">{publicBaseUrlWarning}</p>
           )}
         </div>
+      </CollapsibleSection>
 
-        <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background/95 py-3 backdrop-blur-sm">
-          <Button disabled={saving} onClick={onSave} className="flex-1 sm:flex-initial">
-            {saving ? "保存中..." : "保存网络设置"}
-          </Button>
-        </div>
-      </section>
+      <div className="sticky bottom-0 z-10 flex items-center gap-2 border-t bg-background/95 py-3 backdrop-blur-sm">
+        <Button disabled={saving} onClick={onSave} className="flex-1 sm:flex-initial">
+          {saving ? "保存中..." : "保存网络设置"}
+        </Button>
+      </div>
 
       {/* IPv6 监听（高风险，默认折叠） */}
       <CollapsibleSection
@@ -316,14 +338,47 @@ export default function NetworkCenterTab() {
           )}
         </div>
 
-        <div className="text-xs text-muted-foreground leading-relaxed">
-          Emby 反代端口（当前配置：
-          {embyProxyPort > 0 ? embyProxyPort : "未启用"}
-          ）的 IPv6 开关随 Emby 反代配置维护，在{" "}
-          <Link to="/settings/playback" className="underline underline-offset-2 hover:text-foreground">
-            播放与 Emby → 反向代理
-          </Link>{" "}
-          中控制，保存后立即生效，无需重启。
+        <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2">
+          <label
+            htmlFor="allowProxyIPv6"
+            className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none"
+          >
+            <span className="flex items-center justify-center shrink-0 pt-1">
+              <input
+                id="allowProxyIPv6"
+                type="checkbox"
+                className="h-4 w-4"
+                disabled={embyProxyPort <= 0}
+                checked={proxyAllowIPv6}
+                onChange={(e) => {
+                  if (!e.target.checked) {
+                    setData({ ...data, emby: { ...data.emby, proxyAllowIPv6: false } });
+                    return;
+                  }
+                  setConfirmProxyIPv6Open(true);
+                }}
+              />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="text-sm font-medium">
+                允许 Emby 反代监听 IPv6（{embyProxyPort > 0 ? embyProxyPort : "未启用"}，高风险）
+              </span>
+              <span className="block text-xs text-muted-foreground mt-0.5">
+                {embyProxyPort > 0
+                  ? "默认关闭，仅 IPv4。开启后反代端口会监听公网 IPv6；保存后立即热重启生效，无需重启应用。"
+                  : "请先在「播放与 Emby」启用反向代理并配置端口，再开启此开关。"}
+              </span>
+            </span>
+          </label>
+          {embyProxyPort > 0 && (
+            <div className="text-xs text-muted-foreground leading-relaxed">
+              当前状态：{proxyStatus?.running ? "反代运行中" : "反代未运行"} ·{" "}
+              {proxyStatus?.allowIPv6 ? "IPv4 + IPv6" : "IPv4 only"}
+              <Link to="/settings/playback" className="ml-2 underline underline-offset-2 hover:text-foreground">
+                播放与 Emby → 反向代理
+              </Link>
+            </div>
+          )}
         </div>
 
         <AlertDialog open={confirmWebIPv6Open} onOpenChange={setConfirmWebIPv6Open}>
@@ -348,32 +403,45 @@ export default function NetworkCenterTab() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        <AlertDialog open={confirmProxyIPv6Open} onOpenChange={setConfirmProxyIPv6Open}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>允许 Emby 反代监听 IPv6？</AlertDialogTitle>
+              <AlertDialogDescription>
+                开启后 Emby 反代端口（{embyProxyPort}）将监听公网 IPv6。IPv6 没有 NAT，任何能路由到本机的客户端都可能访问该端口。
+                请确保 Emby / FastStrm 使用强密码。保存后立即热重启生效，已有连接会短暂断开。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setData({ ...data, emby: { ...data.emby, proxyAllowIPv6: true } });
+                  setConfirmProxyIPv6Open(false);
+                }}
+              >
+                我已了解风险，仍要开启
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </CollapsibleSection>
 
-      {/* 公网访问指引（折叠） */}
-      <CollapsibleSection
-        title="公网访问指引"
-        description="需要从外网访问管理台或播放时，推荐以下方式；不建议直接把 8090 端口暴露到公网。"
-      >
-        <ul className="list-disc space-y-2 pl-5 text-xs leading-relaxed text-muted-foreground">
-          <li>
-            <span className="font-medium text-foreground">DDNS 域名（推荐）</span>：在路由器或 NAS 上配置 DDNS，把域名指向当前地址；
-            STRM 前缀 / 外部访问地址填 <code>http://&lt;你的域名&gt;:8090</code> 或反代后的 HTTPS 地址。
-            家庭宽带 IPv6 前缀会随重拨/重启变化，使用域名可自动跟随，避免写死 IPv6 地址后失效。
-          </li>
-          <li>
-            <span className="font-medium text-foreground">反向代理 + HTTPS</span>：用 Nginx / Caddy 等反代到 8090 并配置证书；
-            管理台建议走 HTTPS，播放端口 8090 仍供 Emby / Kodi / Infuse 访问。
-          </li>
-          <li>
-            <span className="font-medium text-foreground">组网 / 隧道</span>：Tailscale、ZeroTier、frp、Cloudflare Tunnel 等，
-            无需开放入站端口，适合不想处理路由器防火墙的用户。
-          </li>
-          <li>
-            无论哪种方式，开启 IPv6 监听前请确认管理员密码足够强；IPv6 没有 NAT，任何能路由到本机的设备都可能访问对应端口。
-          </li>
-        </ul>
-      </CollapsibleSection>
+      {/* 公网访问指引：只保留一句提示 + 文档链接 */}
+      <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+        需要从公网访问时，建议使用 DDNS 域名或反向代理 / 隧道；家庭宽带 IPv6 前缀会变化，不建议把 IPv6 地址写进 STRM 前缀。
+        详细方案见{" "}
+        <a
+          href="https://github.com/wabisabi926/faststrm/wiki"
+          target="_blank"
+          rel="noreferrer"
+          className="text-primary hover:underline"
+        >
+          项目文档
+        </a>
+        。
+      </div>
     </div>
   );
 }

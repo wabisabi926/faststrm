@@ -24,9 +24,11 @@ export interface CleanupPolicyCardProps {
   onSave: () => Promise<boolean>;
   /** 嵌入高级折叠区时不再重复外框和标题 */
   compact?: boolean;
+  /** 由外层页面统一保存时隐藏本卡片自己的保存按钮 */
+  hideSave?: boolean;
 }
 
-export function CleanupPolicyCard({ data, setData, saving, onSave, compact = false }: CleanupPolicyCardProps) {
+export function CleanupPolicyCard({ data, setData, saving, onSave, compact = false, hideSave = false }: CleanupPolicyCardProps) {
   const [dirty, setDirty] = useState(false);
   const cleanup = data.cleanup || {};
   const cleanupMode = data.download?.fullSyncCleanupOrphans ?? "auto_clean";
@@ -237,14 +239,16 @@ export function CleanupPolicyCard({ data, setData, saving, onSave, compact = fal
         </div>
       </details>
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
-        <p className={`text-xs ${dirty ? "text-amber-600" : "text-muted-foreground"}`}>
-          {dirty ? "有未保存的修改；保存后才会影响任务和手动清理。" : "修改后请点击保存；未保存的改动不会生效。"}
-        </p>
-        <Button onClick={() => void handleSave()} disabled={saving} className="w-full sm:w-auto">
-          {saving ? "保存中..." : "保存清理策略"}
-        </Button>
-      </div>
+      {!hideSave && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+          <p className={`text-xs ${dirty ? "text-amber-600" : "text-muted-foreground"}`}>
+            {dirty ? "有未保存的修改；保存后才会影响任务和手动清理。" : "修改后请点击保存；未保存的改动不会生效。"}
+          </p>
+          <Button onClick={() => void handleSave()} disabled={saving} className="w-full sm:w-auto">
+            {saving ? "保存中..." : "保存清理策略"}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

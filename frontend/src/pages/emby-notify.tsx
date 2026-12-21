@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "sonner";
 import axiosInstance from "@/lib/axios";
 import { Button } from "@/components/ui/button";
 import { Check, ChevronDown, Server, XCircle } from "lucide-react";
@@ -16,6 +17,11 @@ import { NotifySettingsSection } from "./emby-notify/NotifySettingsSection";
 import { RefreshSettingsSection } from "./emby-notify/RefreshSettingsSection";
 import { WebhookSection } from "./emby-notify/WebhookSection";
 import { SyncDeleteSection } from "./emby-notify/SyncDeleteSection";
+import StrmRouteStrategyFields, {
+  DEFAULT_FORCE_PROXY_FORMATS,
+  DEFAULT_FORCE_PROXY_UA_TOKENS,
+} from "./settings/StrmRouteStrategyCard";
+import type { Settings as SettingsType } from "./settings/types";
 
 export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolean }) {
   const [webhookCopied, setWebhookCopied] = useState(false);
@@ -23,6 +29,11 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
   // 对外回调基址（通用设置 /api/settings 的 publicBaseUrl，可选）；留空时回退到可用的 strmPrefix
   const [publicBaseUrl, setPublicBaseUrl] = useState("");
   const [strmPrefix, setStrmPrefix] = useState("");
+  // STRM 路由策略字段（与 Emby 设置一起由「保存播放设置」统一提交）
+  const [strmData, setStrmData] = useState<SettingsType>({});
+  const [initialStrmData, setInitialStrmData] = useState<SettingsType>({});
+  const [forceProxyUaInput, setForceProxyUaInput] = useState("");
+  const [forceProxyFormatsInput, setForceProxyFormatsInput] = useState("");
   useEffect(() => {
     let cancelled = false;
     axiosInstance
@@ -31,6 +42,11 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
         if (!cancelled) {
           setPublicBaseUrl(String(resp.data?.publicBaseUrl || ""));
           setStrmPrefix(String(resp.data?.strmPrefix || ""));
+          const settings = resp.data || {};
+          setStrmData(settings);
+          setInitialStrmData(settings);
+          setForceProxyUaInput((settings.strm?.forceProxyUaTokens || []).join(", "));
+          setForceProxyFormatsInput((settings.strm?.forceProxyFormats || []).join(", "));
         }
       })
       .catch(() => {
@@ -83,6 +99,55 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
   const webhookUrl = `${getWebhookOrigin(publicBaseUrl, strmPrefix)}/api/emby/webhook${
     webhookAuth ? `?auth=${encodeURIComponent(webhookAuth)}` : ""
   }`;
+
+  // 播放设置统一保存：Emby 配置 + STRM 路由策略分别落到各自接口，
+  // 任一失败即停止，不出现“部分成功但提示成功”。
+  const handleSaveAll = async () => {
+    const embyOk = await handleSave();
+    if (!embyOk) return;
+    try {
+      const forceProxyUaTokens = forceProxyUaInput
+        .split(",")
+        .map((token) => token.trim())
+        .filter((token) => token.length > 0);
+      const forceProxyFormats = forceProxyFormatsInput
+        .split(",")
+        .map((token) => token.trim().toLowerCase())
+        .filter((token) => token.length > 0);
+      const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+      const strmPatch: Record<string, unknown> = {};
+      const pairs: Array<[string, unknown, unknown]> = [
+        ["forceProxyUaTokens", forceProxyUaTokens, initialStrmData.strm?.forceProxyUaTokens ?? []],
+        ["forceProxyFormats", forceProxyFormats, initialStrmData.strm?.forceProxyFormats ?? []],
+        ["accountProxyConcurrencyLimit", strmData.strm?.accountProxyConcurrencyLimit, initialStrmData.strm?.accountProxyConcurrencyLimit],
+        ["redirectCheckTimeoutMs", strmData.strm?.redirectCheckTimeoutMs, initialStrmData.strm?.redirectCheckTimeoutMs],
+        ["disableRangeProxy", strmData.strm?.disableRangeProxy, initialStrmData.strm?.disableRangeProxy],
+        ["proxyChunkSizeMB", strmData.strm?.proxyChunkSizeMB, initialStrmData.strm?.proxyChunkSizeMB],
+        ["proxyConcurrency", strmData.strm?.proxyConcurrency, initialStrmData.strm?.proxyConcurrency],
+        ["disableNoUaProxy", strmData.strm?.disableNoUaProxy, initialStrmData.strm?.disableNoUaProxy],
+      ];
+      for (const [key, current, initial] of pairs) {
+        if (!same(current, initial)) strmPatch[key] = current;
+      }
+      if (Object.keys(strmPatch).length === 0) return;
+      const resp = await axiosInstance.post("/api/settings", { strm: strmPatch });
+      if (resp.data?.warnings?.length) {
+        toast.warning(resp.data.warnings.join("；"), { duration: 8000 });
+      } else {
+        toast.success("播放设置已保存");
+      }
+      try {
+        const fresh = await axiosInstance.get("/api/settings");
+        setStrmData(fresh.data || {});
+        setInitialStrmData(fresh.data || {});
+      } catch {
+        // 忽略刷新基线失败
+      }
+    } catch (error: unknown) {
+      const apiError = error as { response?: { data?: { error?: string; message?: string } } };
+      toast.error(apiError.response?.data?.error || apiError.response?.data?.message || "STRM 路由策略保存失败");
+    }
+  };
 
   const copyWebhookUrl = async () => {
     try {
@@ -208,6 +273,14 @@ export default function EmbyNotifyPage({ embedded = false }: { embedded?: boolea
               openFolderPickerForMapping={openFolderPickerForMapping}
               openCloudPickerForNew={openCloudPickerForNew}
               openCloudPickerForMapping={openCloudPickerForMapping}
+            />
+            <StrmRouteStrategyFields
+              data={strmData}
+              setData={setStrmData}
+              forceProxyUaInput={forceProxyUaInput}
+              setForceProxyUaInput={setForceProxyUaInput}
+              forceProxyFormatsInput={forceProxyFormatsInput}
+              setForceProxyFormatsInput={setForceProxyFormatsInput}
             />
           </div>
         )}

@@ -1,18 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { HeartPulse } from "lucide-react";
-import axiosInstance from "@/lib/axios";
 import AccountSecurityPage from "@/pages/account-security";
-import { CleanupPolicyCard } from "@/pages/strm-cleanup/CleanupPolicyCard";
 import {
   clampInspectIntervalHours,
   useAccountAlertsConfig,
 } from "@/hooks/useAccountAlertsConfig";
-import type { Settings as SettingsType } from "./types";
 
 function CookieInspectCard() {
   const { config, loaded, saving, error, update, save } = useAccountAlertsConfig();
@@ -83,75 +80,12 @@ function CookieInspectCard() {
   );
 }
 
-function CleanupPolicyCardSection() {
-  const [data, setData] = useState<SettingsType>({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const resp = await axiosInstance.get("/api/settings");
-      setData(resp.data || {});
-    } catch {
-      toast.error("加载清理策略失败");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const save = async (): Promise<boolean> => {
-    setSaving(true);
-    try {
-      await axiosInstance.post("/api/settings", {
-        cleanup: data.cleanup,
-        download: data.download,
-      });
-      toast.success("清理策略已保存");
-      return true;
-    } catch (err) {
-      const axiosErr = err as { response?: { data?: { error?: string; message?: string } } };
-      toast.error(axiosErr.response?.data?.error || axiosErr.response?.data?.message || "保存清理策略失败");
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <section className="border rounded-md p-3 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-base font-medium">STRM 清理策略</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            任务同步时的自动清理、保护阈值与删除动作；扫描与清理操作在{" "}
-            <Link to="/cleanup" className="text-primary hover:underline">
-              STRM 清理
-            </Link>{" "}
-            页执行。
-          </p>
-        </div>
-      </div>
-      {loading ? (
-        <div className="text-sm text-muted-foreground">正在加载清理策略...</div>
-      ) : (
-        <CleanupPolicyCard compact data={data} setData={setData} saving={saving} onSave={save} />
-      )}
-    </section>
-  );
-}
-
-/** 设置 → 安全与维护：管理员账号、Cookie 巡检、STRM 清理策略。 */
+/** 设置 → 账号与安全：管理员账号、Cookie 巡检。 */
 export default function SecurityMaintenanceTab() {
   return (
     <div className="space-y-5">
       <AccountSecurityPage embedded />
       <CookieInspectCard />
-      <CleanupPolicyCardSection />
     </div>
   );
 }

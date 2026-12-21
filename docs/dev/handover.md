@@ -166,3 +166,11 @@ git status --short && git log --oneline -5
 - 旧路由兼容：`/notify`（emby→playback，alerts→notify?tab=alerts，其余→notify）、`/account-security`、`/tg-notify`、`/emby-notify`、`/notify/users`、`/account-alerts` 均重定向到新路径。
 - 组件拆分：`pages/settings/SettingsShell.tsx`、`GeneralSettingsTab.tsx`、`NetworkCenterTab.tsx`、`PlaybackSettingsTab.tsx`、`StrmRouteStrategyCard.tsx`、`MonitorSettingsPage.tsx`、`NotifySettingsTab.tsx`、`SecurityMaintenanceTab.tsx`；原 `BasicSettingsTab.tsx`、`notification-center.tsx` 旧实现已移除/改跳转。
 - 清理策略与 Cookie 巡检改为在「安全与维护」编辑，清理页与网盘账号页只读摘要+链接；日志侧「生活事件」改名「生活事件日志」，设置侧改名「生活事件监控」。
+
+## 11. 设置中心最终调整（提交待定，未提交）
+
+- 基础：合并「高级：文件类型与 URL 编码」；新增「媒体库维护：STRM 清理策略」（清理策略从安全与维护迁入，全量对账归属基础）；含 115 请求控制，统一一个保存按钮。
+- 网络中心：新增「高级：回调地址」（publicBaseUrl 折叠）；IPv6 监听集中展示 8090 与 8097 两个开关（8097 走 /api/emby/settings 热重启，失败回滚）；公网访问指引压缩为一句提示 + 文档链接。
+- 播放与 Emby：压缩客户端地址提示；IPv6 开关移出，仅显示只读状态与网络中心链接；STRM 路由策略并入高级区并去掉独立保存按钮，Emby 保存返回布尔值后统一提交，页面按钮为「保存播放设置」。
+- 生活事件监控：高级选项移到页面最后；清理策略不在此页。
+- 侧边栏「通知」改回「通知中心」，「安全与维护」改为「账号与安全」，路由 `/settings/account`（`/settings/security` 重定向），清理页链接改回 `/settings`。

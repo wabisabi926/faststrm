@@ -1,104 +1,35 @@
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import type { Dispatch, SetStateAction } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChevronDown, Settings } from "lucide-react";
-import axiosInstance from "@/lib/axios";
 import type { Settings as SettingsType } from "./types";
 
-const DEFAULT_FORCE_PROXY_UA_TOKENS = ["Infuse", "VidHub", "SenPlayer", "SenPlayerHD"];
-const DEFAULT_FORCE_PROXY_FORMATS = ["iso", "bdmv", "bdav", "dvd", "bluray"];
+export const DEFAULT_FORCE_PROXY_UA_TOKENS = ["Infuse", "VidHub", "SenPlayer", "SenPlayerHD"];
+export const DEFAULT_FORCE_PROXY_FORMATS = ["iso", "bdmv", "bdav", "dvd", "bluray"];
+
+export interface StrmRouteStrategyFieldsProps {
+  data: SettingsType;
+  setData: Dispatch<SetStateAction<SettingsType>>;
+  forceProxyUaInput: string;
+  setForceProxyUaInput: Dispatch<SetStateAction<string>>;
+  forceProxyFormatsInput: string;
+  setForceProxyFormatsInput: Dispatch<SetStateAction<string>>;
+}
 
 /**
- * STRM 路由策略（强制代理 UA / 格式、并发与分片参数）。
- * 从「常规」移到「播放与 Emby」，独立加载/保存 strm 字段，不影响 Emby 自身保存。
+ * STRM 路由策略字段（只读输入，无独立保存按钮）。
+ * 由「播放与 Emby」页面的统一保存流程提交，字段归属播放域。
  */
-export default function StrmRouteStrategyCard() {
-  const [data, setData] = useState<SettingsType>({});
-  const [initialData, setInitialData] = useState<SettingsType>({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [forceProxyUaInput, setForceProxyUaInput] = useState("");
-  const [forceProxyFormatsInput, setForceProxyFormatsInput] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-    axiosInstance
-      .get("/api/settings")
-      .then((resp) => {
-        if (cancelled) return;
-        const settings = resp.data || {};
-        setData(settings);
-        setInitialData(settings);
-        setForceProxyUaInput((settings.strm?.forceProxyUaTokens || []).join(", "));
-        setForceProxyFormatsInput((settings.strm?.forceProxyFormats || []).join(", "));
-      })
-      .catch((err) => {
-        console.error("加载 STRM 路由策略失败:", err);
-        toast.error("加载 STRM 路由策略失败");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const onSave = async () => {
-    setSaving(true);
-    try {
-      const forceProxyUaTokens = forceProxyUaInput
-        .split(",")
-        .map((token) => token.trim())
-        .filter((token) => token.length > 0);
-      const forceProxyFormats = forceProxyFormatsInput
-        .split(",")
-        .map((token) => token.trim().toLowerCase())
-        .filter((token) => token.length > 0);
-      const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-      const strmPatch: Record<string, unknown> = {};
-      const pairs: Array<[string, unknown, unknown]> = [
-        ["forceProxyUaTokens", forceProxyUaTokens, initialData.strm?.forceProxyUaTokens ?? []],
-        ["forceProxyFormats", forceProxyFormats, initialData.strm?.forceProxyFormats ?? []],
-        ["accountProxyConcurrencyLimit", data.strm?.accountProxyConcurrencyLimit, initialData.strm?.accountProxyConcurrencyLimit],
-        ["redirectCheckTimeoutMs", data.strm?.redirectCheckTimeoutMs, initialData.strm?.redirectCheckTimeoutMs],
-        ["disableRangeProxy", data.strm?.disableRangeProxy, initialData.strm?.disableRangeProxy],
-        ["proxyChunkSizeMB", data.strm?.proxyChunkSizeMB, initialData.strm?.proxyChunkSizeMB],
-        ["proxyConcurrency", data.strm?.proxyConcurrency, initialData.strm?.proxyConcurrency],
-        ["disableNoUaProxy", data.strm?.disableNoUaProxy, initialData.strm?.disableNoUaProxy],
-      ];
-      for (const [key, current, initial] of pairs) {
-        if (!same(current, initial)) strmPatch[key] = current;
-      }
-      if (Object.keys(strmPatch).length === 0) {
-        toast.info("没有需要保存的修改");
-        return;
-      }
-      const resp = await axiosInstance.post("/api/settings", { strm: strmPatch });
-      try {
-        const fresh = await axiosInstance.get("/api/settings");
-        setData(fresh.data || {});
-        setInitialData(fresh.data || {});
-      } catch {
-        // 忽略刷新基线失败
-      }
-      const savedMsg = typeof resp.data?.message === "string" ? resp.data.message : "";
-      toast.success(savedMsg || "保存成功");
-    } catch (error: unknown) {
-      const apiError = error as { response?: { data?: { message?: string; error?: string } } };
-      toast.error(apiError.response?.data?.message || apiError.response?.data?.error || "保存失败");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) return null;
-
+export default function StrmRouteStrategyFields({
+  data,
+  setData,
+  forceProxyUaInput,
+  setForceProxyUaInput,
+  forceProxyFormatsInput,
+  setForceProxyFormatsInput,
+}: StrmRouteStrategyFieldsProps) {
   return (
-    <section className="border rounded-md p-3 sm:p-5 space-y-4">
       <details className="group space-y-3">
         <summary className="flex cursor-pointer list-none items-center gap-2">
           <Settings className="w-4 h-4 text-muted-foreground" />
@@ -274,11 +205,5 @@ export default function StrmRouteStrategyCard() {
           </details>
         </div>
       </details>
-      <div className="flex items-center gap-2 border-t pt-3">
-        <Button variant="outline" disabled={saving} onClick={onSave} className="flex-1 sm:flex-initial">
-          {saving ? "保存中..." : "保存路由策略"}
-        </Button>
-      </div>
-    </section>
   );
 }

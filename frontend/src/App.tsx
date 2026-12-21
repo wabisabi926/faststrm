@@ -33,7 +33,8 @@ export default function App() {
               <Route path="/settings/playback" element={<SettingsPage section="playback" />} />
               <Route path="/settings/monitor" element={<SettingsPage section="monitor" />} />
               <Route path="/settings/notify" element={<SettingsPage section="notify" />} />
-              <Route path="/settings/security" element={<SettingsPage section="security" />} />
+              <Route path="/settings/account" element={<SettingsPage section="security" />} />
+              <Route path="/settings/security" element={<Navigate to="/settings/account" replace />} />
               <Route path="/cleanup" element={<CleanupPage />} />
               <Route path="/diagnose" element={<DiagnosePage />} />
               <Route path="/runtime" element={<RuntimePage />} />
@@ -43,7 +44,7 @@ export default function App() {
               <Route path="/notify" element={<NotificationCenterPage />} />
               <Route path="/tg-notify" element={<Navigate to="/settings/notify" replace />} />
               <Route path="/emby-notify" element={<Navigate to="/settings/playback" replace />} />
-              <Route path="/account-security" element={<Navigate to="/settings/security" replace />} />
+              <Route path="/account-security" element={<Navigate to="/settings/account" replace />} />
               <Route path="/notify/users" element={<Navigate to="/settings/notify" replace />} />
               <Route path="/log/:taskId" element={<LogDetailPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />

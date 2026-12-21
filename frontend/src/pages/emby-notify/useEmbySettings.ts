@@ -22,7 +22,7 @@ export interface UseEmbySettingsResult {
   accounts: string[];
   // 基础操作
   updateSetting: <K extends keyof EmbySettings>(key: K, value: EmbySettings[K]) => void;
-  handleSave: () => Promise<void>;
+  handleSave: () => Promise<boolean>;
   testConnection: () => Promise<void>;
   saveWebhookAuth: (auth: string) => Promise<boolean>;
   loadSettings: () => Promise<void>;
@@ -177,7 +177,7 @@ export function useEmbySettings(): UseEmbySettingsResult {
     return null;
   };
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     // 「保存设置」也要吸收还没点「添加」的那一行：用户填完路径直接点保存时，
     // 不该因为少点一次「添加」而丢掉刚填的映射（原来必须先添加再保存，两次点击才生效）。
     const pending = takePendingMapping();
@@ -187,7 +187,7 @@ export function useEmbySettings(): UseEmbySettingsResult {
     const mappingError = validateMappings(next.syncDeletePathMappings);
     if (mappingError) {
       setError(mappingError);
-      return;
+      return false;
     }
     if (pending) {
       const ok = await persistSettings(next, "Emby 通知设置已保存（含新增路径映射）！");
@@ -195,9 +195,9 @@ export function useEmbySettings(): UseEmbySettingsResult {
         setSettings(next);
         clearPendingMapping();
       }
-      return;
+      return ok;
     }
-    await persistSettings(next, "Emby 通知设置已保存！");
+    return persistSettings(next, "Emby 通知设置已保存！");
   };
 
   const saveWebhookAuth = async (auth: string): Promise<boolean> => {

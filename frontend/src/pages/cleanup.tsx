@@ -84,7 +84,7 @@ export default function CleanupPage() {
               {" · "}
               二次确认「{data.cleanup?.confirmMode === "plugin_ui" ? "Web UI" : data.cleanup?.confirmMode === "telegram" ? "Telegram" : "关闭"}」
             </span>
-            <Link to="/settings/security" className="shrink-0 text-primary hover:underline">
+            <Link to="/settings" className="shrink-0 text-primary hover:underline">
               修改清理策略 →
             </Link>
           </div>

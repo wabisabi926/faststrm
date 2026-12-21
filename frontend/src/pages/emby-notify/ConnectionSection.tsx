@@ -7,16 +7,6 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { ChevronDown, RefreshCw, Server } from "lucide-react";
 import axiosInstance from "@/lib/axios";
 import type { EmbySettings } from "./types";
@@ -56,7 +46,6 @@ export function ConnectionSection({
   const proxyPort = settings.proxyPort || 8097;
   const [proxyStatus, setProxyStatus] = useState<ProxyStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(false);
-  const [confirmIPv6Open, setConfirmIPv6Open] = useState(false);
 
   const fallbackClientAddr = (() => {
     try {
@@ -162,70 +151,19 @@ export function ConnectionSection({
                     updateSetting("proxyPort", parseInt(e.target.value) || 0)
                   }
                 />
-                <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs leading-relaxed space-y-1">
-                  <div>
-                    <span className="font-medium">客户端必须连 </span>
-                    <code className="bg-amber-500/15 px-1.5 py-0.5 rounded break-all font-mono text-xs">
-                      {clientAddr}
-                    </code>
-                  </div>
-                  <div className="text-muted-foreground">
-                    端口需与 Emby 本体不同（例如 8097/8087，以当前配置的 {proxyPort} 为准）；连 Emby 本体端口时，ISO/BDMV 原盘会被判转码而失败。
-                  </div>
-                </div>
+                <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
+                  客户端必须连 <code className="rounded bg-amber-500/15 px-1 font-mono">{clientAddr}</code>
+                  ，不要连 Emby 本体端口（当前反代端口 {proxyPort}），否则 ISO/BDMV 原盘会被判转码而失败。
+                </p>
               </div>
 
-              <details className="group rounded-md border border-amber-500/40 bg-amber-500/10 px-2.5 py-2">
-                <summary className="flex cursor-pointer list-none items-center gap-2">
-                  <span className="text-sm font-medium">高级：IPv6 监听（高风险，默认关闭）</span>
-                  <span className="hidden text-xs text-muted-foreground sm:inline">
-                    {settings.proxyAllowIPv6 ? "已开启 IPv6（双栈）" : "当前仅 IPv4"}
-                  </span>
-                  <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-                </summary>
-                <div className="space-y-2 pt-2">
-                <label
-                  htmlFor="embyProxyAllowIPv6"
-                  className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none"
-                >
-                  <span className="flex items-center justify-center shrink-0 pt-1">
-                    <input
-                      id="embyProxyAllowIPv6"
-                      type="checkbox"
-                      className="h-4 w-4"
-                      checked={settings.proxyAllowIPv6 ?? false}
-                      onChange={(e) => {
-                        if (!e.target.checked) {
-                          updateSetting("proxyAllowIPv6", false);
-                          return;
-                        }
-                        setConfirmIPv6Open(true);
-                      }}
-                    />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="text-sm font-medium">
-                      允许 Emby 反代监听 IPv6（高风险）
-                    </span>
-                    <span className="block text-xs text-muted-foreground mt-0.5">
-                      默认关闭，仅 IPv4。开启后 {proxyPort} 会监听公网 IPv6；IPv6 没有 NAT，任何能路由到本机的客户端都可能访问 {proxyPort}。
-                    </span>
-                  </span>
-                </label>
-                {settings.proxyAllowIPv6 && (
-                  <div className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
-                    已允许 IPv6：请确保 Emby / FastStrm 使用强密码；保存后 {proxyPort} 将立即热重启生效。
-                  </div>
-                )}
-                <div className="text-xs text-muted-foreground leading-relaxed">
-                  这里只控制 Emby 反代端口；主服务 8090 的 IPv6 开关与监听状态在{" "}
-                  <Link to="/settings/network" className="underline underline-offset-2 hover:text-foreground">
-                    设置 → 网络中心
-                  </Link>{" "}
-                  中统一管理。
-                </div>
-                </div>
-              </details>
+              <div className="text-xs text-muted-foreground leading-relaxed">
+                IPv6 监听：{settings.proxyAllowIPv6 ? "已开启（双栈）" : "默认关闭（仅 IPv4）"} · 安全开关在{" "}
+                <Link to="/settings/network" className="underline underline-offset-2 hover:text-foreground">
+                  设置 → 网络中心
+                </Link>{" "}
+                中统一管理。
+              </div>
 
               <label htmlFor="externalPlayerToggle" className="flex items-start gap-3 min-h-[36px] cursor-pointer select-none">
                 <span className="flex items-center justify-center shrink-0 pt-1">
@@ -327,28 +265,6 @@ export function ConnectionSection({
           </Button>
         </div>
       </div>
-      <AlertDialog open={confirmIPv6Open} onOpenChange={setConfirmIPv6Open}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>允许 Emby 反代监听 IPv6？</AlertDialogTitle>
-            <AlertDialogDescription>
-              开启后 {proxyPort} 将监听公网 IPv6。IPv6 没有 NAT，任何能路由到本机的客户端都可能访问 {proxyPort}。
-              请确保 Emby / FastStrm 使用强密码。保存后 {proxyPort} 会立即热重启生效，已有连接会短暂断开。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                updateSetting("proxyAllowIPv6", true);
-                setConfirmIPv6Open(false);
-              }}
-            >
-              我已了解风险，仍要开启
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </section>
   );
 }

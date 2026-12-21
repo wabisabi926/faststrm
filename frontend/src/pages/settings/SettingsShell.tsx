@@ -58,17 +58,17 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
   },
   {
     id: "notify",
-    label: "通知",
+    label: "通知中心",
     path: "/settings/notify",
     icon: BellRing,
     description: "Telegram 与账号告警",
   },
   {
     id: "security",
-    label: "安全与维护",
-    path: "/settings/security",
+    label: "账号与安全",
+    path: "/settings/account",
     icon: ShieldCheck,
-    description: "管理员账号、Cookie 巡检与清理策略",
+    description: "管理员账号与 Cookie 巡检",
   },
 ];
 

@@ -26,7 +26,7 @@ describe("SettingsShell", () => {
       ["playback", "/settings/playback"],
       ["monitor", "/settings/monitor"],
       ["notify", "/settings/notify"],
-      ["security", "/settings/security"],
+      ["security", "/settings/account"],
     ]);
     expect(screen.getByRole("heading", { name: "网络中心" })).toBeInTheDocument();
     expect(screen.getByText("访问地址、IPv6 与公网访问")).toBeInTheDocument();
