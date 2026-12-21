@@ -43,10 +43,10 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
   },
   {
     id: "monitor",
-    label: "生活事件监控",
+    label: "监控与巡检",
     path: "/settings/monitor",
     icon: Activity,
-    description: "监控开关、路径映射与状态",
+    description: "Cookie 巡检与生活事件监控",
   },
   {
     id: "notify",
@@ -57,10 +57,10 @@ export const SETTINGS_TABS: readonly SettingsTabDef[] = [
   },
   {
     id: "security",
-    label: "账号与安全",
+    label: "管理员账号",
     path: "/settings/account",
     icon: ShieldCheck,
-    description: "管理员账号与 Cookie 巡检",
+    description: "修改管理台登录用户名与密码",
   },
 ];
 

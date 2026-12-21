@@ -5,6 +5,7 @@ import type { AxiosError } from "axios";
 import { DirectoryTreeDialog } from "@/pages/task/components/DirectoryTreeDialog";
 import { LocalDirectoryTreeDialog } from "@/pages/task/components/LocalDirectoryTreeDialog";
 import { MonitorSettingsTab } from "./MonitorSettingsTab";
+import { CookieInspectCard } from "./CookieInspectCard";
 import {
   DEFAULT_MONITOR_CONFIG,
   type PathMapping,
@@ -14,7 +15,7 @@ import {
 } from "./types";
 
 /**
- * 设置 → 生活事件监控：监控开关、账号、路径映射与运行状态。
+ * 设置 → 监控与巡检：Cookie 巡检 + 生活事件监控。
  * 逻辑从原 settings.tsx 拆出，字段与接口保持不变。
  */
 export default function MonitorSettingsPage() {
@@ -354,6 +355,7 @@ export default function MonitorSettingsPage() {
 
   return (
     <>
+      <CookieInspectCard />
       <MonitorSettingsTab
         monitorEnabled={monitorEnabled}
         setMonitorEnabled={setMonitorEnabled}

@@ -540,7 +540,7 @@ export default function OverviewPage() {
               <span className="text-blue-300 dark:text-blue-700">→</span>
               <Link to="/task" className="text-primary hover:underline">③ 新建任务并运行</Link>
               <span className="mx-1 text-muted-foreground/50">可选：</span>
-              <Link to="/settings/monitor" className="hover:text-foreground hover:underline">生活事件监控</Link>
+              <Link to="/settings/monitor" className="hover:text-foreground hover:underline">监控与巡检</Link>
               <span className="text-muted-foreground/50">·</span>
               <Link to="/settings/notify" className="hover:text-foreground hover:underline">Telegram</Link>
               <span className="text-muted-foreground/50">·</span>

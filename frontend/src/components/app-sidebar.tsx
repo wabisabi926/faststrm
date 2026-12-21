@@ -65,9 +65,9 @@ const navGroups: Array<{ label?: string; items: NavItem[] }> = [
     items: [
       { title: "基础", url: "/settings", icon: SlidersHorizontal },
       { title: "播放与 Emby", url: "/settings/playback", icon: PlayCircle },
-      { title: "生活事件监控", url: "/settings/monitor", icon: Activity },
+      { title: "监控与巡检", url: "/settings/monitor", icon: Activity },
       { title: "通知中心", url: "/settings/notify", icon: BellRing },
-      { title: "账号与安全", url: "/settings/account", icon: ShieldCheck },
+      { title: "管理员账号", url: "/settings/account", icon: ShieldCheck },
     ],
   },
 ];

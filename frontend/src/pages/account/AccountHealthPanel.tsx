@@ -57,7 +57,7 @@ export function AccountHealthPanel({ accountNames, statusMap }: AccountHealthPan
               : "已关闭"
             : "读取中..."}
         </span>
-        <Link to="/settings/account" className="text-primary hover:underline">
+        <Link to="/settings/monitor" className="text-primary hover:underline">
           修改巡检设置 →
         </Link>
         <Link to="/settings/notify?tab=alerts" className="text-primary hover:underline">

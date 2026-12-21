@@ -187,3 +187,8 @@ git status --short && git log --oneline -5
 - 侧边栏由 6 项收敛为 5 项：基础 / 播放与 Emby / 生活事件监控 / 通知中心 / 账号与安全；`/settings/network` 重定向到 `/settings`。
 - STRM 前缀、回调地址、8090/8097 双 IPv6 开关、公网访问提示全部并入 `GeneralSettingsTab`；`NetworkCenterTab.tsx` 删除。
 - 基础页单页保存：先 POST `/api/settings`（含 strmPrefix/publicBaseUrl/network），再按差异 POST `/api/emby/settings`（proxyAllowIPv6，失败回滚），最后刷新监听状态。
+
+## 14. 巡检并入监控与巡检（定稿，未提交）
+- Cookie 主动巡检从「账号与安全」移到「监控与巡检」页顶部（`CookieInspectCard.tsx` 独立组件），与生活事件监控同类集中；该页两个独立保存按钮分别对应巡检与监控。
+- 侧边栏「生活事件监控」改名「监控与巡检」，「账号与安全」改名「管理员账号」（仅改密）；路由不变。
+- 网盘账号页健康面板的「修改巡检设置」链接改到 `/settings/monitor`。
