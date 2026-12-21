@@ -306,21 +306,11 @@ export default function GeneralSettingsTab() {
       </section>
 
       <section className="border rounded-md p-3 sm:p-5 space-y-4">
-        <h2 className="text-base font-medium">访问与回调</h2>
-        <div className="row flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <h2 className="text-base font-medium">IPv6 监听</h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span>当前监听：主服务 {networkStatus?.listenAddr || "-"} · {networkStatus?.effectiveIPv6 ? "IPv4 + IPv6" : "IPv4 only"}</span>
           <span>反代 {embyProxyPort > 0 ? (proxyStatus?.running ? (proxyStatus.allowIPv6 ? "IPv4 + IPv6" : "IPv4 only") : "未运行") : "未启用"}</span>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="publicBaseUrl">回调地址（可选）</Label>
-          <Input id="publicBaseUrl" value={data.publicBaseUrl || ""} onChange={(e) => setData({ ...data, publicBaseUrl: e.target.value })} placeholder="留空 · 自动使用 STRM 前缀" />
-          <p className="text-xs text-muted-foreground">仅在通过网关或域名生成 Emby 回调地址时需要填写，不影响 STRM 前缀。</p>
-          {publicBaseUrlWarning && <p className="text-xs text-amber-600 dark:text-amber-500">{publicBaseUrlWarning}</p>}
-        </div>
-      </section>
-
-      <section className="border rounded-md p-3 sm:p-5 space-y-4">
-        <h2 className="text-base font-medium">IPv6 监听</h2>
         <div className="warn bg-amber-500/10 text-amber-700 dark:text-amber-400 rounded-md px-3 py-2 text-xs">默认关闭，仅 IPv4。IPv6 没有 NAT，开启后端口会直接暴露到公网；仅确有需要时开启，并请设置强管理员密码。</div>
         <div className="flex items-start gap-2">
           <input id="allowWebIPv6" type="checkbox" className="mt-1 h-4 w-4" checked={allowWebIPv6} onChange={(e) => {
@@ -339,7 +329,7 @@ export default function GeneralSettingsTab() {
           }} />
           <div className="space-y-1">
             <label htmlFor="allowProxyIPv6" className="text-sm cursor-pointer">允许 Emby 反代监听 IPv6（{embyProxyPort > 0 ? embyProxyPort : "未启用"}，保存即生效）</label>
-            {embyProxyPort <= 0 && <p className="text-xs text-muted-foreground">请先在「播放与 Emby」启用反向代理。</p>}
+            {embyProxyPort <= 0 && <p className="text-xs text-muted-foreground">请先启用 Emby 反代（当前未启用）。</p>}
           </div>
         </div>
         <p className="text-xs text-muted-foreground">公网访问建议用 DDNS 域名或隧道；家庭宽带 IPv6 前缀会变化。<a href="https://github.com/wabisabi926/faststrm/wiki" target="_blank" rel="noreferrer" className="text-primary hover:underline">查看文档</a></p>
@@ -347,7 +337,7 @@ export default function GeneralSettingsTab() {
 
       <details className="group rounded-md border">
         <summary className="flex cursor-pointer list-none items-center gap-2 p-3 text-sm font-medium sm:p-5">
-          展开高级选项（URL 编码 / 扩展名 / UA / 限流 / 清理策略）
+          展开高级选项（URL 编码 / 扩展名 / UA / 限流 / 清理策略 / 回调地址）
           <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
         </summary>
         <div className="space-y-5 border-t p-3 sm:p-5">
@@ -441,6 +431,12 @@ export default function GeneralSettingsTab() {
               </div>
             </div>
           </div>
+        <div className="space-y-2 border-t pt-4">
+          <Label htmlFor="publicBaseUrl">回调地址（可选，仅网关/域名时需要）</Label>
+          <Input id="publicBaseUrl" value={data.publicBaseUrl || ""} onChange={(e) => setData({ ...data, publicBaseUrl: e.target.value })} placeholder="留空 · 自动使用 STRM 前缀" />
+          <p className="text-xs text-muted-foreground">用于生成 Emby 回调地址；留空自动使用 STRM 前缀，不影响 STRM 前缀。</p>
+          {publicBaseUrlWarning && <p className="text-xs text-amber-600 dark:text-amber-500">{publicBaseUrlWarning}</p>}
+        </div>
         </div>
       </details>
 
